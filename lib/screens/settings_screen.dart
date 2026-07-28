@@ -10,6 +10,7 @@ import 'task_history_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../config/feature_flags.dart';
+import '../animations.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AiService aiService;
@@ -367,13 +368,13 @@ class _SettingsScreenState extends State<SettingsScreen>
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         children: [
-          // 1. Appearance Card
-          _buildSettingsCard(
-            icon: Icons.palette_outlined,
-            title: 'Appearance',
-            subtitle: 'Choose your preferred color theme',
-            isDark: isDark,
-            children: [
+          SlideFadeTransition(
+            child: _buildSettingsCard(
+              icon: Icons.palette_outlined,
+              title: 'Appearance',
+              subtitle: 'Choose your preferred color theme',
+              isDark: isDark,
+              children: [
               ValueListenableBuilder<ThemeMode>(
                 valueListenable: themeNotifier,
                 builder: (context, currentMode, _) {
@@ -445,11 +446,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 2. AI Engine Config Card
-          _buildSettingsCard(
-            icon: Icons.psychology_outlined,
-            title: 'AI Engine Configuration',
-            subtitle: 'Supports any OpenAI-compatible API endpoint',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 1,
+            child: _buildSettingsCard(
+              icon: Icons.psychology_outlined,
+              title: 'AI Engine Configuration',
+              subtitle: 'Supports any OpenAI-compatible API endpoint',
+              isDark: isDark,
             children: [
               TextField(
                 controller: _apiKeyController,
@@ -583,11 +586,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 3. Parameters & Tuning Card
-          _buildSettingsCard(
-            icon: Icons.tune_outlined,
-            title: 'Tuning & Boundaries',
-            subtitle: 'Configure LLM agent parameters',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 2,
+            child: _buildSettingsCard(
+              icon: Icons.tune_outlined,
+              title: 'Tuning & Boundaries',
+              subtitle: 'Configure LLM agent parameters',
+              isDark: isDark,
             children: [
               SwitchListTile(
                 title: const Text('Disable Maximum Steps'),
@@ -666,11 +671,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 4. Behavior & Extensions Card
-          _buildSettingsCard(
-            icon: Icons.extension_outlined,
-            title: 'Behavior & Extensions',
-            subtitle: 'Additional feature flags and overlay options',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 3,
+            child: _buildSettingsCard(
+              icon: Icons.extension_outlined,
+              title: 'Behavior & Extensions',
+              subtitle: 'Additional feature flags and overlay options',
+              isDark: isDark,
             children: [
               SwitchListTile(
                 title: const Text('Use Screen Compression'),
@@ -751,11 +758,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 5. Telegram Remote Access Card
-          _buildSettingsCard(
-            icon: Icons.send_and_archive_outlined,
-            title: 'Telegram Remote Access',
-            subtitle: 'Control your agent remotely from anywhere',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 4,
+            child: _buildSettingsCard(
+              icon: Icons.send_and_archive_outlined,
+              title: 'Telegram Remote Access',
+              subtitle: 'Control your agent remotely from anywhere',
+              isDark: isDark,
             children: [
               TextField(
                 controller: _telegramTokenController,
@@ -779,29 +788,35 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 6. Accessibility Screen Control Card
-          _buildSettingsCard(
-            icon: Icons.visibility_outlined,
-            title: 'Screen Control (Accessibility)',
-            subtitle: 'Required to read screen and perform automated clicks',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 5,
+            child: _buildSettingsCard(
+              icon: Icons.visibility_outlined,
+              title: 'Screen Control (Accessibility)',
+              subtitle: 'Required to read screen and perform automated clicks',
+              isDark: isDark,
             children: [_buildAccessibilityCard()],
           ),
 
           // 7. System Permissions Card
-          _buildSettingsCard(
-            icon: Icons.security_outlined,
-            title: 'App Permissions',
-            subtitle: 'Required for automation, microphone, and contacts',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 6,
+            child: _buildSettingsCard(
+              icon: Icons.security_outlined,
+              title: 'App Permissions',
+              subtitle: 'Required for automation, microphone, and contacts',
+              isDark: isDark,
             children: _buildPermissionTiles(),
           ),
 
           // 8. Task History Card
-          _buildSettingsCard(
-            icon: Icons.history_outlined,
-            title: 'Execution logs',
-            subtitle: 'View history of tasks and token analytics',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 7,
+            child: _buildSettingsCard(
+              icon: Icons.history_outlined,
+              title: 'Execution logs',
+              subtitle: 'View history of tasks and token analytics',
+              isDark: isDark,
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -823,11 +838,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           // 9. About / Links Card
-          _buildSettingsCard(
-            icon: Icons.info_outline_rounded,
-            title: 'About PrivateAgent',
-            subtitle: 'Resources and repository access',
-            isDark: isDark,
+          SlideFadeTransition(
+            index: 8,
+            child: _buildSettingsCard(
+              icon: Icons.info_outline_rounded,
+              title: 'About PrivateAgent',
+              subtitle: 'Resources and repository access',
+              isDark: isDark,
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,

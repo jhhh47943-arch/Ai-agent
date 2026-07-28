@@ -16,6 +16,7 @@ import 'task_history_screen.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../main.dart';
 import '../config/feature_flags.dart';
+import '../animations.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -54,8 +55,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _telegramService = TelegramService(_actionHandler, _aiService);
     _initServices();
     _startOverlayHistorySync();
-    // Register as the handler for overlay bubble tasks
     onOverlayTask = (task) => _sendMessage(task);
+    _textController.addListener(_onTextChanged);
   }
 
   Future<void> _initServices() async {
@@ -350,12 +351,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _textController.removeListener(_onTextChanged);
     _overlayHistoryTimer?.cancel();
     _textController.dispose();
     _scrollController.dispose();
     _voiceService.dispose();
     _telegramService.dispose();
     super.dispose();
+  }
+
+  void _onTextChanged() {
+    setState(() {});
   }
 
   @override
@@ -646,15 +652,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.start,
                     children: [
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.indigoAccent,
-                          ),
-                        ),
+                      BouncingDots(
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 7,
                       ),
                       const SizedBox(width: 10),
                       Text(
@@ -1354,23 +1354,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
 
-                  // Solid Send button
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Theme.of(context).colorScheme.primary,
+                  // Solid Send button with pulse animation
+                  TweenAnimationBuilder<double>(
+                    duration: AppAnimations.normal,
+                    curve: AppAnimations.easeOut,
+                    tween: Tween(
+                      begin: 1.0,
+                      end: _textController.text.trim().isNotEmpty ? 1.08 : 1.0,
                     ),
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.send_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                      onPressed: _isLoading
-                          ? null
-                          : () => _sendMessage(_textController.text),
-                    ),
+                    builder: (context, scale, _) {
+                      return Transform.scale(
+                        scale: scale,
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Theme.of(context).colorScheme.primary,
+                            boxShadow: _textController.text.trim().isNotEmpty
+                                ? [
+                                    BoxShadow(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withOpacity(0.4),
+                                      blurRadius: 10,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: AnimatedScale(
+                            duration: AppAnimations.fast,
+                            scale: _textController.text.trim().isNotEmpty
+                                ? 1.0
+                                : 0.92,
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.send_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              onPressed: _isLoading
+                                  ? null
+                                  : () => _sendMessage(_textController.text),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

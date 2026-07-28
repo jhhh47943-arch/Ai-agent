@@ -7,6 +7,7 @@ import '../config/feature_flags.dart';
 import '../services/ai_service.dart';
 import '../services/screen_automation_service.dart';
 import 'home_screen.dart';
+import '../animations.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -460,51 +461,57 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   Widget _buildBackgroundGlows(bool isDark) {
     return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    isDark
-                        ? const Color(0xFF6366F1).withOpacity(0.18)
-                        : const Color(0xFF4F46E5).withOpacity(0.08),
-                    isDark
-                        ? const Color(0xFF6366F1).withOpacity(0)
-                        : const Color(0xFF4F46E5).withOpacity(0),
-                  ],
+      child: TweenAnimationBuilder<double>(
+        duration: const Duration(milliseconds: 3000),
+        tween: Tween(begin: 0.0, end: 1.0),
+        builder: (context, t, _) {
+          return Stack(
+            children: [
+              Positioned(
+                top: -100 + 20 * t,
+                right: -100 + 20 * t,
+                child: Container(
+                  width: 350,
+                  height: 350,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        isDark
+                            ? const Color(0xFF6366F1).withOpacity(0.18)
+                            : const Color(0xFF4F46E5).withOpacity(0.08),
+                        isDark
+                            ? const Color(0xFF6366F1).withOpacity(0)
+                            : const Color(0xFF4F46E5).withOpacity(0),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            bottom: -50,
-            left: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    isDark
-                        ? const Color(0xFF38BDF8).withOpacity(0.15)
-                        : const Color(0xFF0EA5E9).withOpacity(0.06),
-                    isDark
-                        ? const Color(0xFF38BDF8).withOpacity(0)
-                        : const Color(0xFF0EA5E9).withOpacity(0),
-                  ],
+              Positioned(
+                bottom: -50 - 20 * t,
+                left: -100 - 20 * t,
+                child: Container(
+                  width: 300,
+                  height: 300,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        isDark
+                            ? const Color(0xFF38BDF8).withOpacity(0.15)
+                            : const Color(0xFF0EA5E9).withOpacity(0.06),
+                        isDark
+                            ? const Color(0xFF38BDF8).withOpacity(0)
+                            : const Color(0xFF0EA5E9).withOpacity(0),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -589,130 +596,139 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Spacer(flex: 3),
-          // Large Custom Glowing Logo Container
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              // Outer Halo Glow
-              Container(
-                width: 170,
-                height: 170,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Theme.of(context).primaryColor.withOpacity(0.12),
-                ),
-              ),
-              Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isDark ? const Color(0xFF151D30) : Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.25 : 0.08),
-                      blurRadius: 25,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                  border: Border.all(
-                    color: Theme.of(context).primaryColor.withOpacity(0.15),
-                    width: 1.5,
+          ScaleFadeTransition(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).primaryColor.withOpacity(0.12),
                   ),
                 ),
-                child: Icon(
-                  Icons.smart_toy_rounded,
-                  size: 70,
-                  color: Theme.of(context).primaryColor,
-                ),
-              ),
-            ],
-          ),
-          const Spacer(flex: 2),
-          // Clean Title
-          Text(
-            'PrivateAgent',
-            style: TextStyle(
-              fontSize: 38,
-              fontWeight: FontWeight.w900,
-              color: isDark ? Colors.white : const Color(0xFF1E293B),
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Your local, secure, and smart mobile companion. PrivateAgent can navigate apps, perform operations, and speak with you.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-              height: 1.55,
-            ),
-          ),
-          const Spacer(flex: 2),
-
-          // Custom Sleek Features list
-          _buildFeatureCard(
-            Icons.vpn_key_outlined,
-            'Local & Private',
-            'Full support for local-first execution. Keys remain encrypted locally.',
-            isDark,
-          ),
-          const SizedBox(height: 12),
-          _buildFeatureCard(
-            Icons.ads_click_rounded,
-            'Automated Actions',
-            'Can read your screen and perform operations across other apps.',
-            isDark,
-          ),
-
-          const Spacer(flex: 3),
-          // Get Started button
-          Container(
-            width: double.infinity,
-            height: 56,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: Theme.of(context).colorScheme.primary,
-              boxShadow: [
-                BoxShadow(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withOpacity(0.25),
-                  blurRadius: 15,
-                  offset: const Offset(0, 6),
+                Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark ? const Color(0xFF151D30) : Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(isDark ? 0.25 : 0.08),
+                        blurRadius: 25,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                    border: Border.all(
+                      color: Theme.of(context).primaryColor.withOpacity(0.15),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.smart_toy_rounded,
+                    size: 70,
+                    color: Theme.of(context).primaryColor,
+                  ),
                 ),
               ],
             ),
-            child: ElevatedButton(
-              onPressed: () {
-                _pageController.nextPage(
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeOutCubic,
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                foregroundColor: Colors.white,
-                shadowColor: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
+          ),
+          const Spacer(flex: 2),
+          SlideFadeTransition(
+            child: Text(
+              'PrivateAgent',
+              style: TextStyle(
+                fontSize: 38,
+                fontWeight: FontWeight.w900,
+                color: isDark ? Colors.white : const Color(0xFF1E293B),
+                letterSpacing: -0.5,
               ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Get Started',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                    ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SlideFadeTransition(
+            index: 1,
+            child: Text(
+              'Your local, secure, and smart mobile companion. PrivateAgent can navigate apps, perform operations, and speak with you.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                height: 1.55,
+              ),
+            ),
+          ),
+          const Spacer(flex: 2),
+          SlideFadeTransition(
+            index: 2,
+            child: _buildFeatureCard(
+              Icons.vpn_key_outlined,
+              'Local & Private',
+              'Full support for local-first execution. Keys remain encrypted locally.',
+              isDark,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SlideFadeTransition(
+            index: 3,
+            child: _buildFeatureCard(
+              Icons.ads_click_rounded,
+              'Automated Actions',
+              'Can read your screen and perform operations across other apps.',
+              isDark,
+            ),
+          ),
+          const Spacer(flex: 3),
+          SlideFadeTransition(
+            index: 4,
+            child: Container(
+              width: double.infinity,
+              height: 56,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                color: Theme.of(context).colorScheme.primary,
+                boxShadow: [
+                  BoxShadow(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withOpacity(0.25),
+                    blurRadius: 15,
+                    offset: const Offset(0, 6),
                   ),
-                  SizedBox(width: 10),
-                  Icon(Icons.arrow_forward_rounded, size: 20),
                 ],
+              ),
+              child: ElevatedButton(
+                onPressed: () {
+                  _pageController.nextPage(
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOutCubic,
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  shadowColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Get Started',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                    SizedBox(width: 10),
+                    Icon(Icons.arrow_forward_rounded, size: 20),
+                  ],
+                ),
               ),
             ),
           ),
@@ -808,70 +824,91 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               physics: const BouncingScrollPhysics(),
               children: [
                 _buildSectionHeader('MANDATORY', isDark),
-                _buildPermissionCard(
-                  'Screen Control (Accessibility)',
-                  'Allows the AI to read your screen and automatically perform clicks, scrolls, and typing to execute tasks across other apps on your phone.',
-                  Icons.visibility_rounded,
-                  _isAccessibilityGranted,
-                  _requestAccessibility,
-                  isDark,
+                SlideFadeTransition(
+                  index: 0,
+                  child: _buildPermissionCard(
+                    'Screen Control (Accessibility)',
+                    'Allows the AI to read your screen and automatically perform clicks, scrolls, and typing to execute tasks across other apps on your phone.',
+                    Icons.visibility_rounded,
+                    _isAccessibilityGranted,
+                    _requestAccessibility,
+                    isDark,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _buildPermissionCard(
-                  'Microphone',
-                  'Required to listen to your voice commands and convert speech to text.',
-                  Icons.mic_rounded,
-                  _isMicrophoneGranted,
-                  () => _requestPermission(Permission.microphone),
-                  isDark,
+                SlideFadeTransition(
+                  index: 1,
+                  child: _buildPermissionCard(
+                    'Microphone',
+                    'Required to listen to your voice commands and convert speech to text.',
+                    Icons.mic_rounded,
+                    _isMicrophoneGranted,
+                    () => _requestPermission(Permission.microphone),
+                    isDark,
+                  ),
                 ),
                 if (FeatureFlags.floatingOverlayEnabled) ...[
                   const SizedBox(height: 12),
-                  _buildPermissionCard(
-                    'Display Over Other Apps (Floating Bubble)',
-                    'Allows PrivateAgent to show a floating overlay bubble when backgrounded or executing a task so you can monitor progress and execute actions.',
-                    Icons.layers_rounded,
-                    _isOverlayGranted,
-                    _requestOverlayPermission,
-                    isDark,
+                  SlideFadeTransition(
+                    index: 2,
+                    child: _buildPermissionCard(
+                      'Display Over Other Apps (Floating Bubble)',
+                      'Allows PrivateAgent to show a floating overlay bubble when backgrounded or executing a task so you can monitor progress and execute actions.',
+                      Icons.layers_rounded,
+                      _isOverlayGranted,
+                      _requestOverlayPermission,
+                      isDark,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 20),
                 _buildSectionHeader('OPTIONAL', isDark),
-                _buildPermissionCard(
-                  'Notifications',
-                  'Allows PrivateAgent to show ongoing tasks, alerts, and execution updates in your notification tray.',
-                  Icons.notifications_rounded,
-                  _isNotificationsGranted,
-                  () => _requestPermission(Permission.notification),
-                  isDark,
+                SlideFadeTransition(
+                  index: 3,
+                  child: _buildPermissionCard(
+                    'Notifications',
+                    'Allows PrivateAgent to show ongoing tasks, alerts, and execution updates in your notification tray.',
+                    Icons.notifications_rounded,
+                    _isNotificationsGranted,
+                    () => _requestPermission(Permission.notification),
+                    isDark,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _buildPermissionCard(
-                  'Contacts',
-                  'Used to look up phone numbers and contact names when you ask the AI to call or text someone.',
-                  Icons.contacts_rounded,
-                  _isContactsGranted,
-                  () => _requestPermission(Permission.contacts),
-                  isDark,
+                SlideFadeTransition(
+                  index: 4,
+                  child: _buildPermissionCard(
+                    'Contacts',
+                    'Used to look up phone numbers and contact names when you ask the AI to call or text someone.',
+                    Icons.contacts_rounded,
+                    _isContactsGranted,
+                    () => _requestPermission(Permission.contacts),
+                    isDark,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _buildPermissionCard(
-                  'Phone',
-                  'Enables the AI to dial phone calls on your behalf when requested.',
-                  Icons.phone_rounded,
-                  _isPhoneGranted,
-                  () => _requestPermission(Permission.phone),
-                  isDark,
+                SlideFadeTransition(
+                  index: 5,
+                  child: _buildPermissionCard(
+                    'Phone',
+                    'Enables the AI to dial phone calls on your behalf when requested.',
+                    Icons.phone_rounded,
+                    _isPhoneGranted,
+                    () => _requestPermission(Permission.phone),
+                    isDark,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _buildPermissionCard(
-                  'SMS',
-                  'Allows the AI to send and read text messages on your behalf when requested.',
-                  Icons.sms_rounded,
-                  _isSmsGranted,
-                  () => _requestPermission(Permission.sms),
-                  isDark,
+                SlideFadeTransition(
+                  index: 6,
+                  child: _buildPermissionCard(
+                    'SMS',
+                    'Allows the AI to send and read text messages on your behalf when requested.',
+                    Icons.sms_rounded,
+                    _isSmsGranted,
+                    () => _requestPermission(Permission.sms),
+                    isDark,
+                  ),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -1113,44 +1150,30 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             child: ListView(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              children: [
-                _buildProviderCard(
-                  'deepseek',
-                  'DeepSeek',
-                  Icons.analytics_rounded,
-                  isDark,
-                ),
-                const SizedBox(width: 10),
-                _buildProviderCard('groq', 'Groq', Icons.speed_rounded, isDark),
-                const SizedBox(width: 10),
-                _buildProviderCard(
-                  'nvidia',
-                  'NVIDIA',
-                  Icons.memory_rounded,
-                  isDark,
-                ),
-                const SizedBox(width: 10),
-                _buildProviderCard(
-                  'ollama',
-                  'Ollama',
-                  Icons.computer_rounded,
-                  isDark,
-                ),
-                const SizedBox(width: 10),
-                _buildProviderCard(
-                  'local',
-                  'Local Server',
-                  Icons.dns_rounded,
-                  isDark,
-                ),
-                const SizedBox(width: 10),
-                _buildProviderCard(
-                  'custom',
-                  'Custom',
-                  Icons.settings_suggest_rounded,
-                  isDark,
-                ),
-              ],
+              children: List.generate(6, (i) {
+                final items = [
+                  {'id': 'deepseek', 'label': 'DeepSeek', 'icon': Icons.analytics_rounded},
+                  {'id': 'groq', 'label': 'Groq', 'icon': Icons.speed_rounded},
+                  {'id': 'nvidia', 'label': 'NVIDIA', 'icon': Icons.memory_rounded},
+                  {'id': 'ollama', 'label': 'Ollama', 'icon': Icons.computer_rounded},
+                  {'id': 'local', 'label': 'Local Server', 'icon': Icons.dns_rounded},
+                  {'id': 'custom', 'label': 'Custom', 'icon': Icons.settings_suggest_rounded},
+                ];
+                final item = items[i];
+                return SlideFadeTransition(
+                  index: i,
+                  direction: AxisDirection.right,
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i < 5 ? 10 : 0),
+                    child: _buildProviderCard(
+                      item['id'] as String,
+                      item['label'] as String,
+                      item['icon'] as IconData,
+                      isDark,
+                    ),
+                  ),
+                );
+              }),
             ),
           ),
           const SizedBox(height: 24),
@@ -1161,55 +1184,63 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               children: [
                 if (_selectedProvider != 'ollama' &&
                     _selectedProvider != 'local') ...[
-                  _buildFormTextField(
-                    controller: _apiKeyController,
-                    label: 'API Key',
-                    hint: 'sk-xxxxxxxxxxxx',
-                    obscure: _obscureKey,
-                    isDark: isDark,
-                    suffix: IconButton(
-                      icon: Icon(
-                        _obscureKey
-                            ? Icons.visibility_off_rounded
-                            : Icons.visibility_rounded,
-                        color: Colors.grey,
+                  SlideFadeTransition(
+                    child: _buildFormTextField(
+                      controller: _apiKeyController,
+                      label: 'API Key',
+                      hint: 'sk-xxxxxxxxxxxx',
+                      obscure: _obscureKey,
+                      isDark: isDark,
+                      suffix: IconButton(
+                        icon: Icon(
+                          _obscureKey
+                              ? Icons.visibility_off_rounded
+                              : Icons.visibility_rounded,
+                          color: Colors.grey,
+                        ),
+                        onPressed: () =>
+                            setState(() => _obscureKey = !_obscureKey),
                       ),
-                      onPressed: () =>
-                          setState(() => _obscureKey = !_obscureKey),
                     ),
                   ),
                   const SizedBox(height: 16),
                 ],
-                _buildFormTextField(
-                  controller: _baseUrlController,
-                  label: 'API Base URL',
-                  hint: 'https://api.deepseek.com',
-                  isDark: isDark,
+                SlideFadeTransition(
+                  index: 1,
+                  child: _buildFormTextField(
+                    controller: _baseUrlController,
+                    label: 'API Base URL',
+                    hint: 'https://api.deepseek.com',
+                    isDark: isDark,
+                  ),
                 ),
                 const SizedBox(height: 16),
-                _buildFormTextField(
-                  controller: _modelController,
-                  label: 'Model Name',
-                  hint: 'deepseek-chat',
-                  isDark: isDark,
-                  suffix: IconButton(
-                    icon: _isValidating
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                isDark ? Colors.white : Colors.black,
+                SlideFadeTransition(
+                  index: 2,
+                  child: _buildFormTextField(
+                    controller: _modelController,
+                    label: 'Model Name',
+                    hint: 'deepseek-chat',
+                    isDark: isDark,
+                    suffix: IconButton(
+                      icon: _isValidating
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  isDark ? Colors.white : Colors.black,
+                                ),
                               ),
+                            )
+                          : Icon(
+                              Icons.sync_rounded,
+                              color: isDark ? Colors.white : Colors.black,
                             ),
-                          )
-                        : Icon(
-                            Icons.sync_rounded,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                    tooltip: 'Fetch models list',
-                    onPressed: _isValidating ? null : _fetchModels,
+                      tooltip: 'Fetch models list',
+                      onPressed: _isValidating ? null : _fetchModels,
+                    ),
                   ),
                 ),
 
