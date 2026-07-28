@@ -7,6 +7,10 @@ import '../services/shizuku_service.dart';
 import '../services/screen_automation_service.dart';
 import '../services/telegram_service.dart';
 import 'task_history_screen.dart';
+import 'app_lock_screen.dart';
+import '../services/gemini_voice_service.dart';
+import '../services/scheduled_task_service.dart';
+import '../services/backup_restore_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../config/feature_flags.dart';
@@ -47,6 +51,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _floatingIconEnabled = false;
   bool _isOverlayPermissionGranted = false;
 
+  late TextEditingController _geminiApiKeyController;
+  bool _obscureGeminiKey = true;
+  bool _useGeminiVoice = false;
+  String _voicePersonality = 'Sarah';
+  bool _appLockEnabled = false;
+
   final Map<String, PermissionStatus> _permissions = {};
 
   @override
@@ -68,6 +78,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
     _useScreenCompression = widget.aiService.useScreenCompression;
     _useSystemPrompt = widget.aiService.useSystemPrompt;
+
+    _geminiApiKeyController = TextEditingController();
+    _loadVoiceSettings();
+    _loadAppLockStatus();
 
     // Auto-save listeners
     _apiKeyController.addListener(_autoSave);
@@ -93,9 +107,31 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  Future<void> _loadVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final geminiKey = prefs.getString('gemini_api_key') ?? '';
+    _geminiApiKeyController.text = geminiKey;
+    _useGeminiVoice = prefs.getBool('use_gemini_voice') ?? false;
+    _voicePersonality = prefs.getString('voice_personality') ?? 'Sarah';
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadAppLockStatus() async {
+    _appLockEnabled = await AppLockScreen.isLockEnabled();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('gemini_api_key', _geminiApiKeyController.text.trim());
+    await prefs.setBool('use_gemini_voice', _useGeminiVoice);
+    await prefs.setString('voice_personality', _voicePersonality);
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _geminiApiKeyController.dispose();
     _apiKeyController.removeListener(_autoSave);
     _baseUrlController.removeListener(_autoSave);
     _modelController.removeListener(_autoSave);
@@ -757,9 +793,186 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 5. Telegram Remote Access Card
+          // 5. Gemini Voice Integration
           SlideFadeTransition(
             index: 4,
+            child: _buildSettingsCard(
+              icon: Icons.record_voice_over_outlined,
+              title: 'Voice Assistant (Gemini)',
+              subtitle: 'Realistic human-like voice with Alex (male) and Sarah (female)',
+              isDark: isDark,
+              children: [
+                TextField(
+                  controller: _geminiApiKeyController,
+                  decoration: _buildInputDecoration(
+                    labelText: 'Gemini API Key',
+                    hintText: 'AIza...',
+                    prefixIcon: const Icon(Icons.vpn_key_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureGeminiKey ? Icons.visibility_off : Icons.visibility,
+                        size: 18,
+                      ),
+                      onPressed: () => setState(() => _obscureGeminiKey = !_obscureGeminiKey),
+                    ),
+                  ),
+                  obscureText: _obscureGeminiKey,
+                  onChanged: (_) => _saveVoiceSettings(),
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  title: const Text('Use Gemini Voice'),
+                  subtitle: const Text('Enhance voice with natural emotions'),
+                  value: _useGeminiVoice,
+                  onChanged: (val) {
+                    setState(() => _useGeminiVoice = val);
+                    _saveVoiceSettings();
+                  },
+                  contentPadding: EdgeInsets.zero,
+                ),
+                if (_useGeminiVoice) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Voice Personality',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: VoicePersonality.all.map((p) {
+                      final selected = _voicePersonality == p.name;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() => _voicePersonality = p.name);
+                            _saveVoiceSettings();
+                          },
+                          child: Container(
+                            margin: EdgeInsets.only(right: p == VoicePersonality.all.last ? 0 : 8),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              color: selected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+                              border: Border.all(
+                                color: selected
+                                    ? Theme.of(context).colorScheme.primary
+                                    : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  p.gender == 'male' ? Icons.face_rounded : Icons.face_3_rounded,
+                                  color: selected ? Colors.white : Theme.of(context).colorScheme.primary,
+                                  size: 28,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  p.name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: selected ? Colors.white : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // 6. App Lock
+          SlideFadeTransition(
+            index: 5,
+            child: _buildSettingsCard(
+              icon: Icons.lock_outline_rounded,
+              title: 'App Lock',
+              subtitle: 'PIN protection for Stranger Agent',
+              isDark: isDark,
+              children: [
+                SwitchListTile(
+                  title: const Text('Enable App Lock'),
+                  subtitle: const Text('Require PIN to open the app'),
+                  value: _appLockEnabled,
+                  onChanged: (val) async {
+                    if (!val) {
+                      await AppLockScreen.setLockEnabled(false);
+                      setState(() => _appLockEnabled = false);
+                    } else {
+                      await AppLockScreen.setLockEnabled(true);
+                      setState(() => _appLockEnabled = true);
+                    }
+                  },
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
+            ),
+          ),
+
+          // 7. Backup & Restore
+          SlideFadeTransition(
+            index: 6,
+            child: _buildSettingsCard(
+              icon: Icons.backup_outlined,
+              title: 'Backup & Restore',
+              subtitle: 'Export or import settings and data',
+              isDark: isDark,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => BackupRestoreService.exportData(context),
+                    icon: const Icon(Icons.file_download_outlined, size: 18),
+                    label: const Text('Export Settings'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 8. Scheduled Tasks
+          SlideFadeTransition(
+            index: 7,
+            child: _buildSettingsCard(
+              icon: Icons.schedule_rounded,
+              title: 'Scheduled Tasks',
+              subtitle: 'Automate commands at set times',
+              isDark: isDark,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Manage Scheduled Tasks'),
+                  subtitle: const Text('Set commands to run automatically'),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ScheduledTasksScreen()),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // 9. Telegram Remote Access Card
+          SlideFadeTransition(
+            index: 8,
             child: _buildSettingsCard(
               icon: Icons.send_and_archive_outlined,
               title: 'Telegram Remote Access',
@@ -787,9 +1000,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 6. Accessibility Screen Control Card
+          // 10. Accessibility Screen Control Card
           SlideFadeTransition(
-            index: 5,
+            index: 9,
             child: _buildSettingsCard(
               icon: Icons.visibility_outlined,
               title: 'Screen Control (Accessibility)',
@@ -798,9 +1011,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [_buildAccessibilityCard()],
           ),
 
-          // 7. System Permissions Card
+          // 11. System Permissions Card
           SlideFadeTransition(
-            index: 6,
+            index: 10,
             child: _buildSettingsCard(
               icon: Icons.security_outlined,
               title: 'App Permissions',
@@ -809,9 +1022,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: _buildPermissionTiles(),
           ),
 
-          // 8. Task History Card
+          // 12. Task History Card
           SlideFadeTransition(
-            index: 7,
+            index: 11,
             child: _buildSettingsCard(
               icon: Icons.history_outlined,
               title: 'Execution logs',
@@ -837,9 +1050,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 9. About / Links Card
+          // 13. About / Links Card
           SlideFadeTransition(
-            index: 8,
+            index: 12,
             child: _buildSettingsCard(
               icon: Icons.info_outline_rounded,
               title: 'About Stranger Agent',
@@ -869,7 +1082,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
 
           SlideFadeTransition(
-            index: 9,
+            index: 13,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Center(

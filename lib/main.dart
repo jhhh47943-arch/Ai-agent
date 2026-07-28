@@ -6,6 +6,7 @@ import 'dart:developer';
 import 'config/feature_flags.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/app_lock_screen.dart';
 import 'overlay_main.dart';
 
 @pragma("vm:entry-point")
@@ -163,9 +164,11 @@ class StrangerAgentApp extends StatelessWidget {
               ),
             ),
           ),
-          home: onboardingCompleted
-              ? const HomeScreen()
-              : const OnboardingScreen(),
+          home: AppLockScreen(
+            child: onboardingCompleted
+                ? const HomeScreen()
+                : const OnboardingScreen(),
+          ),
         );
       },
     );

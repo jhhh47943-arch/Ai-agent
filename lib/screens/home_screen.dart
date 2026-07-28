@@ -7,6 +7,7 @@ import '../models/chat_message.dart';
 import '../services/ai_service.dart';
 import '../services/action_handler.dart';
 import '../services/voice_service.dart';
+import '../services/gemini_voice_service.dart';
 import '../widgets/message_bubble.dart';
 import '../services/telegram_service.dart';
 import '../services/chat_history_service.dart';
@@ -31,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final AiService _aiService = AiService();
   final ActionHandler _actionHandler = ActionHandler();
   final VoiceService _voiceService = VoiceService();
+  final GeminiVoiceService _geminiVoiceService = GeminiVoiceService();
   final NotificationService _notificationService = NotificationService();
   late final TelegramService _telegramService;
 
@@ -63,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _aiService.init();
     await _notificationService.requestPermission();
     await _voiceService.init();
+    await _geminiVoiceService.init();
     await _telegramService.init();
     await _actionHandler.shizuku.checkAvailability();
 
@@ -207,8 +210,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
         await _saveSession();
       } else {
-        // Plain text response, we already rendered it, just speak it
-        _voiceService.speak(accumulated);
+        // Plain text response - speak with Gemini voice if configured
+        if (_geminiVoiceService.isGeminiConfigured) {
+          final enhancedResponse = await _geminiVoiceService.generateEmotionalResponse(
+            text.trim(),
+            accumulated,
+          );
+          _geminiVoiceService.speakWithEmotion(
+            enhancedResponse.key,
+            emotion: enhancedResponse.value,
+          );
+        } else {
+          _voiceService.speak(accumulated);
+        }
       }
     } catch (e) {
       if (mounted) {
