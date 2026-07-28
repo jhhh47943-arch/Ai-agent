@@ -120,7 +120,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         content: const Text(
           'If Android shows “Restricted setting”, open App Info first, tap the '
           'three-dot menu, and choose “Allow restricted settings”. Then return '
-          'and open Accessibility Settings to enable PrivateAgent Screen Control.',
+          'and open Accessibility Settings to enable Stranger Agent Screen Control.',
         ),
         actions: [
           TextButton(
@@ -229,7 +229,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: const Text(
-                'Configuration validated! Launching PrivateAgent...',
+                'Configuration validated! Launching Stranger Agent...',
               ),
               backgroundColor: Colors.indigoAccent,
               behavior: SnackBarBehavior.floating,
@@ -638,7 +638,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           const Spacer(flex: 2),
           SlideFadeTransition(
             child: Text(
-              'PrivateAgent',
+              'Stranger Agent',
               style: TextStyle(
                 fontSize: 38,
                 fontWeight: FontWeight.w900,
@@ -651,7 +651,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           SlideFadeTransition(
             index: 1,
             child: Text(
-              'Your local, secure, and smart mobile companion. PrivateAgent can navigate apps, perform operations, and speak with you.',
+              'Your personal AI companion that controls your phone. Stranger Agent can navigate apps, perform operations, and speak with you.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 15,
@@ -853,7 +853,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     index: 2,
                     child: _buildPermissionCard(
                       'Display Over Other Apps (Floating Bubble)',
-                      'Allows PrivateAgent to show a floating overlay bubble when backgrounded or executing a task so you can monitor progress and execute actions.',
+                      'Allows Stranger Agent to show a floating overlay bubble when backgrounded or executing a task so you can monitor progress and execute actions.',
                       Icons.layers_rounded,
                       _isOverlayGranted,
                       _requestOverlayPermission,
@@ -867,7 +867,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   index: 3,
                   child: _buildPermissionCard(
                     'Notifications',
-                    'Allows PrivateAgent to show ongoing tasks, alerts, and execution updates in your notification tray.',
+                    'Allows Stranger Agent to show ongoing tasks, alerts, and execution updates in your notification tray.',
                     Icons.notifications_rounded,
                     _isNotificationsGranted,
                     () => _requestPermission(Permission.notification),

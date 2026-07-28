@@ -733,7 +733,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       if (await FlutterOverlayWindow.isActive() == false) {
                         await FlutterOverlayWindow.showOverlay(
                           enableDrag: true,
-                          overlayTitle: "PrivateAgent",
+                          overlayTitle: "Stranger Agent",
                           overlayContent: "Floating Assistant",
                           flag: OverlayFlag.focusPointer,
                           alignment: OverlayAlignment.centerRight,
@@ -842,53 +842,48 @@ class _SettingsScreenState extends State<SettingsScreen>
             index: 8,
             child: _buildSettingsCard(
               icon: Icons.info_outline_rounded,
-              title: 'About PrivateAgent',
+              title: 'About Stranger Agent',
               subtitle: 'Resources and repository access',
               isDark: isDark,
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Project Repository'),
-                subtitle: const Text('View source code on GitHub'),
-                leading: const Icon(Icons.code_rounded),
-                onTap: () {
-                  launchUrl(
-                    Uri.parse('https://github.com/orailnoor/private-agent'),
-                    mode: LaunchMode.externalApplication,
-                  );
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Orailnoor on YouTube'),
-                subtitle: const Text('Subscribe for tutorials and updates'),
-                leading: const Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: Colors.red,
+              children: [
+               ListTile(
+                 contentPadding: EdgeInsets.zero,
+                 title: const Text('Project Repository'),
+                 subtitle: const Text('View source code on GitHub'),
+                 leading: const Icon(Icons.code_rounded),
+                 onTap: () {
+                   launchUrl(
+                     Uri.parse('https://github.com/jhhh47943-arch/Ai-agent'),
+                     mode: LaunchMode.externalApplication,
+                   );
+                 },
+               ),
+               ListTile(
+                 contentPadding: EdgeInsets.zero,
+                 title: const Text('Edited by Darkness'),
+                 subtitle: const Text('Custom modifications and enhancements'),
+                 leading: Icon(Icons.dark_mode_rounded, color: Theme.of(context).colorScheme.primary),
+               ),
+             ],
+           ),
+          ),
+
+          SlideFadeTransition(
+            index: 9,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'Edited by Darkness',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurface.withOpacity(0.3),
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 1.5,
+                  ),
                 ),
-                onTap: () {
-                  launchUrl(
-                    Uri.parse('https://www.youtube.com/orailnoor'),
-                    mode: LaunchMode.externalApplication,
-                  );
-                },
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Tech Jarves on YouTube'),
-                subtitle: const Text('Subscribe for tutorials and updates'),
-                leading: const Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: Colors.red,
-                ),
-                onTap: () {
-                  launchUrl(
-                    Uri.parse('https://www.youtube.com/techjarves'),
-                    mode: LaunchMode.externalApplication,
-                  );
-                },
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -1087,7 +1082,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 12),
                 if (!isRunning) ...[
                   const Text(
-                    'Tap below to open Accessibility Settings, then find "PrivateAgent Screen Control" and enable it.',
+                    'Tap below to open Accessibility Settings, then find "Stranger Agent Screen Control" and enable it.',
                     style: TextStyle(fontSize: 13),
                   ),
                   const SizedBox(height: 12),

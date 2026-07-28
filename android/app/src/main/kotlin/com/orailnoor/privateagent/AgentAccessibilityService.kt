@@ -496,7 +496,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 continue
             }
 
-            // An active PrivateAgent application window is the main Flutter app.
+            // An active Stranger Agent application window is the main Flutter app.
             // Return it so TaskExecutor can press Home before taking its first dump.
             // The floating overlay is a system overlay, not an application window.
             if (window.isActive || window.isFocused) {

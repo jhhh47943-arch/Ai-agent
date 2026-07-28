@@ -15,6 +15,16 @@ import android.widget.Button
 import android.net.Uri
 
 class MainActivity : FlutterActivity() {
+
+    override fun onPause() {
+        super.onPause()
+        BackgroundKeepAliveService.startService(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BackgroundKeepAliveService.stopService(this)
+    }
     private val CHANNEL = "com.privateagent/accessibility"
     private val EVENT_CHANNEL = "com.privateagent/accessibility_events"
     private var eventSink: EventChannel.EventSink? = null
@@ -48,13 +58,13 @@ class MainActivity : FlutterActivity() {
         fun registerAccessibilityChannel(flutterEngine: FlutterEngine, context: android.content.Context) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.privateagent/accessibility")
                 .setMethodCallHandler { call, result ->
-                    android.util.Log.d("PrivateAgentKotlin", "Received method call: ${call.method}")
+                    android.util.Log.d("StrangerAgentKotlin", "Received method call: ${call.method}")
                     when (call.method) {
                         "ping" -> result.success(true)
 
                         "logToNative" -> {
                             val msg = call.argument<String>("message") ?: ""
-                            android.util.Log.d("PrivateAgentDart", msg)
+                            android.util.Log.d("StrangerAgentDart", msg)
                             result.success(true)
                         }
 
@@ -238,12 +248,12 @@ class BackgroundEngineReceiver : android.content.BroadcastReceiver() {
             .getInstance()
             .get("myCachedEngine")
         if (engine == null) {
-            android.util.Log.e("PrivateAgent", "Background engine myCachedEngine was not found")
+            android.util.Log.e("StrangerAgent", "Background engine myCachedEngine was not found")
             return
         }
 
         android.util.Log.d(
-            "PrivateAgent",
+            "StrangerAgent",
             "Registering accessibility channel on myCachedEngine " +
                 "(engine=${System.identityHashCode(engine)}, " +
                 "dartExecuting=${engine.dartExecutor.isExecutingDart})"
