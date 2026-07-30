@@ -693,4 +693,95 @@ Answer questions, explain concepts, brainstorm, write emails/messages, and chat 
       return [];
     }
   }
+
+  /// Fetch available models from Gemini for quick selection
+  Future<List<String>> fetchGeminiModels() async {
+    try {
+      if (_apiKey == null || _apiKey!.isEmpty) return [];
+      final response = await http.get(
+        Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models?key=$_apiKey',
+        ),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data is Map && data.containsKey('models')) {
+          final models = (data['models'] as List)
+              .map((m) => m['name'].toString().replaceAll('models/', ''))
+              .where((name) => name.contains('gemini'))
+              .toList();
+          models.sort();
+          return models;
+        }
+      }
+      return [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /// Send a message specifically through Gemini for voice conversation
+  /// This is separate from the main AI - used only for voice chat
+  Stream<String> sendVoiceMessage(String message, {required String geminiKey}) async* {
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/'
+          'gemini-2.0-flash-001:generateContent?key=$geminiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [{'text': message}],
+            },
+          ],
+          'generationConfig': {
+            'temperature': 0.7,
+            'topK': 40,
+            'topP': 0.95,
+            'maxOutputTokens': 1024,
+          },
+          'systemInstruction': {
+            'parts': [{
+              'text': 'You are StrangerAgent, a friendly AI assistant that talks naturally '
+                  'through voice. Keep responses short, conversational, and human-like. '
+                  'When the user asks you to do something on the phone (like open apps, '
+                  'send messages, etc.), respond with: [ACTION] description of what you will do. '
+                  'Otherwise just chat naturally. Use simple language suitable for voice.'
+            }],
+          },
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data is Map && data.containsKey('candidates')) {
+          final text = data['candidates'][0]['content']['parts'][0]['text'] as String?;
+          if (text != null && text.isNotEmpty) {
+            yield text;
+          } else {
+            yield 'I am listening. How can I help you?';
+          }
+        } else {
+          yield 'I am here. What would you like me to do?';
+        }
+      } else {
+        yield 'Sorry, I could not reach Gemini. Please check your API key.';
+      }
+    } catch (e) {
+      yield 'Sorry, I had trouble connecting. Please try again.';
+    }
+  }
+
+  /// Check if text contains an action request
+  static bool containsAction(String text) {
+    final actionKeywords = [
+      'open ', 'send ', 'call ', 'set ', 'search ', 'find ',
+      'click ', 'type ', 'scroll ', "what's on my screen",
+      'what is on my screen', 'read screen', 'look at screen',
+    ];
+    return actionKeywords.any((kw) => text.toLowerCase().contains(kw));
+  }
 }

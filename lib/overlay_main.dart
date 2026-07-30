@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -7,6 +8,8 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
 import 'services/ai_service.dart';
 import 'services/task_executor.dart';
 import 'services/screen_automation_service.dart';
@@ -23,7 +26,8 @@ class OverlayApp extends StatefulWidget {
   State<OverlayApp> createState() => _OverlayAppState();
 }
 
-class _OverlayAppState extends State<OverlayApp> {
+class _OverlayAppState extends State<OverlayApp>
+    with TickerProviderStateMixin {
   bool _isExpanded = false;
   final TextEditingController _taskController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -41,6 +45,20 @@ class _OverlayAppState extends State<OverlayApp> {
   TaskExecutor? _executor;
   Future<void> _overlayHistoryWrite = Future<void>.value();
 
+  // Gemini key for voice chat
+  String _geminiVoiceKey = '';
+  String _voiceGender = 'female';
+
+  // AI Partner state - reactions & animation
+  String _partnerMood = 'neutral'; // neutral, happy, listening, thinking, error
+  late AnimationController _pulseController;
+  late AnimationController _thinkingController;
+  late Animation<double> _pulseAnimation;
+  late Animation<double> _thinkingAnimation;
+
+  // Voice conversation state
+  bool _isVoiceConversationMode = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,18 +73,45 @@ class _OverlayAppState extends State<OverlayApp> {
       _handleMainAppEvent,
     );
 
+    // Load Gemini voice key
+    _loadVoiceSettings();
+
+    // Animations for partner circle
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat(reverse: true);
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+
+    _thinkingController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..repeat(reverse: true);
+    _thinkingAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _thinkingController, curve: Curves.easeInOut),
+    );
+
     // Welcome message
     _messages.add(
       ChatMessage(
         role: 'assistant',
-        content:
-            'Hi! I am your Stranger Agent. Ask me to perform any task on your screen.',
+        content: 'Hi! I am your AI partner. Talk to me or ask me to do tasks on your phone.',
       ),
     );
   }
 
+  Future<void> _loadVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    _geminiVoiceKey = prefs.getString('gemini_voice_api_key') ?? '';
+    _voiceGender = prefs.getString('voice_gender') ?? 'female';
+  }
+
   @override
   void dispose() {
+    _pulseController.dispose();
+    _thinkingController.dispose();
     _overlaySubscription?.cancel();
     _taskController.dispose();
     _scrollController.dispose();
@@ -121,7 +166,6 @@ class _OverlayAppState extends State<OverlayApp> {
   }
 
   Future<void> _initializeServices() async {
-    // 1. Send registration broadcast first so native MethodChannels are active
     final intent = const AndroidIntent(
       action: 'com.orailnoor.strangeragent.REGISTER_BACKGROUND_CHANNELS',
       package: 'com.orailnoor.strangeragent',
@@ -131,14 +175,8 @@ class _OverlayAppState extends State<OverlayApp> {
     } catch (e) {
       log("Broadcast error: $e");
     }
-
-    // 2. Wait a brief moment for registration
     await Future.delayed(const Duration(milliseconds: 150));
-
-    // 3. Initialize AI Service settings
     await _aiService.init();
-
-    // 4. Safely query Shizuku without locking startup
     try {
       await _shizukuService.checkAvailability();
     } catch (e) {
@@ -166,6 +204,241 @@ class _OverlayAppState extends State<OverlayApp> {
         });
   }
 
+  void _setPartnerMood(String mood) {
+    if (mounted) {
+      setState(() => _partnerMood = mood);
+    }
+  }
+
+  // Continuous voice conversation with Gemini
+  Future<void> _startVoiceConversation() async {
+    if (_isVoiceConversationMode) return;
+
+    setState(() => _isVoiceConversationMode = true);
+    _setPartnerMood('listening');
+
+    // First message prompt
+    final greetingMessage = ChatMessage(
+      role: 'assistant',
+      content: 'I am listening! What would you like to talk about?',
+    );
+    setState(() {
+      _messages.add(greetingMessage);
+    });
+    _persistOverlayMessage(greetingMessage);
+
+    // Start continuous listening loop
+    await _voiceConversationLoop();
+  }
+
+  Future<void> _voiceConversationLoop() async {
+    while (_isVoiceConversationMode && mounted) {
+      _setPartnerMood('listening');
+      
+      final completer = Completer<String>();
+
+      await _speech.listen(
+        onResult: (SpeechRecognitionResult result) {
+          if (result.finalResult && !completer.isCompleted) {
+            completer.complete(result.recognizedWords);
+          }
+        },
+        listenOptions: stt.SpeechListenOptions(
+          listenMode: stt.ListenMode.confirmation,
+          partialResults: false,
+        ),
+      );
+
+      // Wait for speech input with timeout
+      final userText = await completer.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => '',
+      ).catchError((_) => '');
+
+      if (userText.isEmpty) {
+        // No speech detected - ask if they're still there
+        if (mounted) {
+          final timeoutMsg = ChatMessage(
+            role: 'assistant',
+            content: 'Are you still there? Tap the mic or type to continue.',
+          );
+          setState(() {
+            _messages.add(timeoutMsg);
+          });
+          _persistOverlayMessage(timeoutMsg);
+        }
+        await Future.delayed(const Duration(seconds: 5));
+        continue;
+      }
+
+      // Add user message
+      final userMessage = ChatMessage(role: 'user', content: userText);
+      setState(() {
+        _messages.add(userMessage);
+        _scrollToBottom();
+      });
+      _persistOverlayMessage(userMessage);
+
+      // Check if user wants to see screen
+      if (_wantsScreenView(userText)) {
+        _setPartnerMood('thinking');
+        final screenResult = await _readAndAnswerScreenQuestion(userText);
+        final response = ChatMessage(role: 'assistant', content: screenResult);
+        setState(() {
+          _messages.add(response);
+          _scrollToBottom();
+        });
+        _persistOverlayMessage(response);
+        continue;
+      }
+
+      // Check if user wants an action
+      if (_wantsAction(userText) && _geminiVoiceKey.isEmpty) {
+        _setPartnerMood('thinking');
+        // Use main AI for task execution
+        final actionMsg = ChatMessage(
+          role: 'assistant',
+          content: "Let me do that for you! Please type it in the chat box below so I can process it properly.",
+        );
+        setState(() {
+          _messages.add(actionMsg);
+        });
+        continue;
+      }
+
+      // Use Gemini for conversation (or task routing)
+      _setPartnerMood('thinking');
+      try {
+        String responseText = '';
+        if (_geminiVoiceKey.isNotEmpty) {
+          await for (final chunk in _aiService.sendVoiceMessage(
+            userText,
+            geminiKey: _geminiVoiceKey,
+          )) {
+            responseText = chunk;
+          }
+        } else {
+          responseText = await _aiService.sendMessage(
+            userText,
+            isAgentMode: false,
+          );
+        }
+
+        if (responseText.isEmpty) {
+          responseText = 'I heard you. How can I help?';
+        }
+
+        _setPartnerMood('happy');
+        final response = ChatMessage(role: 'assistant', content: responseText);
+        setState(() {
+          _messages.add(response);
+          _scrollToBottom();
+        });
+        _persistOverlayMessage(response);
+
+        // Speak the response via TTS if we have Gemini key
+        if (_geminiVoiceKey.isNotEmpty) {
+          // System TTS will speak the response
+          await _speakResponse(responseText);
+        }
+      } catch (e) {
+        _setPartnerMood('error');
+        final errorMsg = ChatMessage(
+          role: 'assistant',
+          content: 'Sorry, I had trouble responding. Could you repeat that?',
+        );
+        setState(() {
+          _messages.add(errorMsg);
+        });
+      }
+
+      // Brief pause before listening again
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  bool _wantsScreenView(String text) {
+    final keywords = [
+      "what's on my screen", "what is on my screen", "read screen",
+      "look at screen", "what do you see", "what is on the screen",
+      "tell me what you see", "screen",
+    ];
+    return keywords.any((kw) => text.toLowerCase().contains(kw));
+  }
+
+  bool _wantsAction(String text) {
+    final keywords = [
+      'open ', 'send ', 'call ', 'set alarm', 'set volume',
+      'search for', 'find ',
+    ];
+    return keywords.any((kw) => text.toLowerCase().startsWith(kw));
+  }
+
+  Future<String> _readAndAnswerScreenQuestion(String question) async {
+    try {
+      await _servicesReady;
+      if (await _screenService.waitUntilReady()) {
+        final screenDump = await _screenService.dumpScreen();
+        if (screenDump.isNotEmpty && _geminiVoiceKey.isNotEmpty) {
+          // Use Gemini to understand the screen
+          final response = await http.post(
+            Uri.parse(
+              'https://generativelanguage.googleapis.com/v1beta/models/'
+              'gemini-2.0-flash-001:generateContent?key=$_geminiVoiceKey',
+            ),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {'text': 'Here is the screen content:\n\n$screenDump\n\nUser asks: $question\n\nAnswer briefly and naturally.'},
+                  ],
+                },
+              ],
+              'generationConfig': {
+                'temperature': 0.3,
+                'maxOutputTokens': 512,
+              },
+            }),
+          );
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+            return data['candidates'][0]['content']['parts'][0]['text'] ?? 
+                'I can see the screen but could not read it properly.';
+          }
+        }
+        return 'I can see your screen. What would you like me to do?';
+      }
+      return 'I need accessibility permission to see your screen. Please enable it in Settings.';
+    } catch (e) {
+      return 'I had trouble reading the screen. Please try again.';
+    }
+  }
+
+  Future<void> _speakResponse(String text) async {
+    // Use system TTS to speak the response
+    // The voice_service handles this
+    try {
+      final intent = AndroidIntent(
+        action: 'com.orailnoor.strangeragent.SPEAK',
+        arguments: {'text': text, 'gender': _voiceGender},
+      );
+      await intent.sendBroadcast();
+    } catch (_) {}
+  }
+
+  Future<void> _stopVoiceConversation() async {
+    _isVoiceConversationMode = false;
+    await _speech.stop();
+    _setPartnerMood('neutral');
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  // Single voice input (tap mic, speak once)
   Future<void> _toggleListening() async {
     if (_isListening) {
       await _speech.stop();
@@ -174,6 +447,8 @@ class _OverlayAppState extends State<OverlayApp> {
     }
 
     setState(() => _isListening = true);
+    _setPartnerMood('listening');
+
     await _speech.listen(
       onResult: (SpeechRecognitionResult result) {
         if (result.finalResult) {
@@ -189,6 +464,7 @@ class _OverlayAppState extends State<OverlayApp> {
         partialResults: false,
       ),
     );
+    _setPartnerMood('neutral');
   }
 
   Future<void> _sendTask(String task) async {
@@ -203,16 +479,14 @@ class _OverlayAppState extends State<OverlayApp> {
     });
     _persistOverlayMessage(userMessage);
 
-    _taskController.clear(); // Clear immediately for responsive UX feedback
+    _taskController.clear();
 
     await _servicesReady;
     if (!await _screenService.waitUntilReady()) {
       if (mounted) {
         final errorMessage = ChatMessage(
           role: 'assistant',
-          content:
-              'The background accessibility bridge did not respond. '
-              'Close and reopen the floating overlay, then try again.',
+          content: 'The background accessibility bridge did not respond. Close and reopen the floating overlay, then try again.',
         );
         setState(() {
           _isSent = false;
@@ -224,8 +498,8 @@ class _OverlayAppState extends State<OverlayApp> {
       return;
     }
 
+    _setPartnerMood('thinking');
     try {
-      // Execute the task directly in the overlay isolate!
       _executor = TaskExecutor(
         aiService: _aiService,
         screenService: _screenService,
@@ -234,10 +508,7 @@ class _OverlayAppState extends State<OverlayApp> {
         onProgress: (msg) {
           log("Overlay Task Progress: $msg");
           if (mounted) {
-            final progressMessage = ChatMessage(
-              role: 'assistant',
-              content: msg,
-            );
+            final progressMessage = ChatMessage(role: 'assistant', content: msg);
             setState(() {
               _messages.add(progressMessage);
               _scrollToBottom();
@@ -247,40 +518,37 @@ class _OverlayAppState extends State<OverlayApp> {
         },
       );
 
-      _executor!
-          .executeTask(userTask)
-          .then((res) {
-            log("Overlay Task Finished");
-            if (mounted) {
-              final resultMessage = ChatMessage(
-                role: 'assistant',
-                content: res,
-              );
-              setState(() {
-                _isSent = false;
-                _messages.add(resultMessage);
-                _scrollToBottom();
-              });
-              _persistOverlayMessage(resultMessage);
-            }
-          })
-          .catchError((e) {
-            log("Overlay Task Error: $e");
-            if (mounted) {
-              final errorMessage = ChatMessage(
-                role: 'assistant',
-                content: 'I could not complete that task. Please try again.',
-              );
-              setState(() {
-                _isSent = false;
-                _messages.add(errorMessage);
-                _scrollToBottom();
-              });
-              _persistOverlayMessage(errorMessage);
-            }
+      _executor!.executeTask(userTask).then((res) {
+        log("Overlay Task Finished");
+        _setPartnerMood('happy');
+        if (mounted) {
+          final resultMessage = ChatMessage(role: 'assistant', content: res);
+          setState(() {
+            _isSent = false;
+            _messages.add(resultMessage);
+            _scrollToBottom();
           });
+          _persistOverlayMessage(resultMessage);
+        }
+      }).catchError((e) {
+        log("Overlay Task Error: $e");
+        _setPartnerMood('error');
+        if (mounted) {
+          final errorMessage = ChatMessage(
+            role: 'assistant',
+            content: 'I could not complete that task. Please try again.',
+          );
+          setState(() {
+            _isSent = false;
+            _messages.add(errorMessage);
+            _scrollToBottom();
+          });
+          _persistOverlayMessage(errorMessage);
+        }
+      });
     } catch (e) {
       log("Overlay Task Execution Exception: $e");
+      _setPartnerMood('error');
       if (mounted) {
         final errorMessage = ChatMessage(
           role: 'assistant',
@@ -300,26 +568,27 @@ class _OverlayAppState extends State<OverlayApp> {
 
   Future<void> _toggleExpanded() async {
     if (!_isExpanded) {
-      // Save current bubble position before expanding
       _savedBubblePosition = await FlutterOverlayWindow.getOverlayPosition();
       final initialPosition = OverlayPosition(
         10,
         _savedBubblePosition?.y ?? 300,
       );
-      // Move to a safe position so the expanded panel stays on-screen
       await FlutterOverlayWindow.moveOverlay(initialPosition);
-      await FlutterOverlayWindow.resizeOverlay(300, 360, false);
+      await FlutterOverlayWindow.resizeOverlay(300, 420, false);
       setState(() {
         _isExpanded = true;
         _scrollToBottom();
       });
     } else {
-      await FlutterOverlayWindow.resizeOverlay(56, 56, true);
-      // Restore the original bubble position
+      await FlutterOverlayWindow.resizeOverlay(60, 60, true);
       if (_savedBubblePosition != null) {
         await FlutterOverlayWindow.moveOverlay(_savedBubblePosition!);
       }
       setState(() => _isExpanded = false);
+      // Stop voice conversation when minimizing
+      if (_isVoiceConversationMode) {
+        await _stopVoiceConversation();
+      }
     }
   }
 
@@ -329,6 +598,9 @@ class _OverlayAppState extends State<OverlayApp> {
         _isExpanded = false;
         _isSent = false;
       });
+    }
+    if (_isVoiceConversationMode) {
+      await _stopVoiceConversation();
     }
     await _overlayHistoryWrite;
     const intent = AndroidIntent(
@@ -345,6 +617,38 @@ class _OverlayAppState extends State<OverlayApp> {
     await FlutterOverlayWindow.closeOverlay();
   }
 
+  // Get mood color for the partner circle
+  Color _getMoodColor() {
+    switch (_partnerMood) {
+      case 'happy':
+        return const Color(0xFF10B981); // Green
+      case 'listening':
+        return const Color(0xFF3B82F6); // Blue
+      case 'thinking':
+        return const Color(0xFFF59E0B); // Amber
+      case 'error':
+        return const Color(0xFFEF4444); // Red
+      default:
+        return const Color(0xFF7C3AED); // Purple (neutral)
+    }
+  }
+
+  // Get mood icon/emoji
+  String _getMoodIcon() {
+    switch (_partnerMood) {
+      case 'happy':
+        return '😊';
+      case 'listening':
+        return '👂';
+      case 'thinking':
+        return '🤔';
+      case 'error':
+        return '😅';
+      default:
+        return '🤖';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -355,41 +659,74 @@ class _OverlayAppState extends State<OverlayApp> {
 
   Widget _buildContent() {
     if (!_isExpanded) {
-      return GestureDetector(
-        onTap: _toggleExpanded,
-        child: SizedBox.expand(
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 8,
-                  spreadRadius: 1,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(4),
-            child: ClipOval(
-              child: Image.asset('assets/app-logo.png', fit: BoxFit.cover),
-            ),
-          ),
-        ),
-      );
+      return _buildPartnerBubble();
     }
+    return _buildExpandedPanel();
+  }
 
-    // Full Chat Interface Panel
+  /// Floating partner bubble with reactions
+  Widget _buildPartnerBubble() {
+    return GestureDetector(
+      onTap: _toggleExpanded,
+      onLongPress: () => _startVoiceConversation(),
+      child: SizedBox.expand(
+        child: AnimatedBuilder(
+          animation: _pulseAnimation,
+          builder: (context, child) {
+            return Transform.scale(
+              scale: _partnerMood == 'thinking' 
+                  ? 1.0 + (_thinkingAnimation.value * 0.05)
+                  : _pulseAnimation.value,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _getMoodColor().withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: _getMoodColor().withValues(alpha: 0.6),
+                    width: 2.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _getMoodColor().withValues(alpha: 0.3),
+                      blurRadius: _partnerMood == 'thinking' ? 15 : 8,
+                      spreadRadius: _partnerMood == 'listening' ? 2 : 1,
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(4),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF1C1135),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Text(
+                      _getMoodIcon(),
+                      style: TextStyle(
+                        fontSize: _partnerMood == 'thinking' ? 22 : 26,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // Expanded chat panel - similar to original but with voice conversation button
+  Widget _buildExpandedPanel() {
     return OverflowBox(
       minWidth: 300,
       maxWidth: 300,
-      minHeight: 360,
-      maxHeight: 360,
+      minHeight: 420,
+      maxHeight: 420,
       alignment: Alignment.center,
       child: Container(
         width: 300,
-        height: 360,
+        height: 420,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
@@ -405,11 +742,12 @@ class _OverlayAppState extends State<OverlayApp> {
         ),
         child: Column(
           children: [
-            // Header Bar
+            // Header with partner mood
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: const BoxDecoration(
-                border: Border(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: _getMoodColor().withValues(alpha: 0.08),
+                border: const Border(
                   bottom: BorderSide(color: Color(0xFFF2F2F2), width: 1),
                 ),
               ),
@@ -418,37 +756,79 @@ class _OverlayAppState extends State<OverlayApp> {
                 children: [
                   Row(
                     children: [
-                      Image.asset(
-                        'assets/app-logo.png',
-                        width: 18,
-                        height: 18,
-                        fit: BoxFit.contain,
-                      ),
+                      Text(_getMoodIcon(), style: const TextStyle(fontSize: 18)),
                       const SizedBox(width: 8),
                       const Text(
-                        'Stranger Agent',
+                        'Your Partner',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: Colors.black87,
                         ),
                       ),
+                      if (_isVoiceConversationMode)
+                        Container(
+                          margin: const EdgeInsets.only(left: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.mic, size: 10, color: Colors.green),
+                              SizedBox(width: 3),
+                              Text(
+                                'Voice',
+                                style: TextStyle(fontSize: 9, color: Colors.green, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                   Row(
                     children: [
-                      Semantics(
-                        button: true,
-                        label: 'Open StrangerAgent',
-                        child: GestureDetector(
-                          onTap: () => unawaited(_openMainApp()),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 8),
-                            child: Icon(
-                              Icons.open_in_new_rounded,
-                              color: Colors.black45,
-                              size: 18,
-                            ),
+                      // Voice conversation toggle
+                      GestureDetector(
+                        onTap: () {
+                          if (_isVoiceConversationMode) {
+                            _stopVoiceConversation();
+                          } else {
+                            _startVoiceConversation();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: _isVoiceConversationMode
+                                ? Colors.green.withValues(alpha: 0.15)
+                                : const Color(0xFFF2F2F5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _isVoiceConversationMode
+                                ? Icons.headset_mic
+                                : Icons.headset_outlined,
+                            color: _isVoiceConversationMode
+                                ? Colors.green
+                                : Colors.black54,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => unawaited(_openMainApp()),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          child: Icon(
+                            Icons.open_in_new_rounded,
+                            color: Colors.black45,
+                            size: 16,
                           ),
                         ),
                       ),
@@ -473,7 +853,7 @@ class _OverlayAppState extends State<OverlayApp> {
               ),
             ),
 
-            // Message Log List
+            // Messages
             Expanded(
               child: Container(
                 color: const Color(0xFFF8FAFC),
@@ -488,7 +868,7 @@ class _OverlayAppState extends State<OverlayApp> {
               ),
             ),
 
-            // Input Controller Area
+            // Input area
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: const BoxDecoration(
@@ -505,16 +885,13 @@ class _OverlayAppState extends State<OverlayApp> {
                   Expanded(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 2,
+                        horizontal: 12, vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
+                        color: Colors.grey.shade50,
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.08),
+                          color: Colors.grey.shade200,
                           width: 1.2,
                         ),
                       ),
@@ -524,20 +901,16 @@ class _OverlayAppState extends State<OverlayApp> {
                             child: TextField(
                               controller: _taskController,
                               style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.black87,
+                                fontSize: 12, color: Colors.black87,
                               ),
                               decoration: const InputDecoration(
-                                hintText: 'Type a command...',
+                                hintText: 'Type or hold mic to talk...',
                                 hintStyle: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Colors.grey,
+                                  fontSize: 11, color: Colors.grey,
                                 ),
                                 border: InputBorder.none,
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
+                                contentPadding: EdgeInsets.symmetric(vertical: 6),
                               ),
                               onSubmitted: (val) => _sendTask(val),
                             ),
@@ -549,7 +922,7 @@ class _OverlayAppState extends State<OverlayApp> {
                                 _isListening ? Icons.mic : Icons.mic_none,
                                 color: _isListening
                                     ? Colors.red
-                                    : Theme.of(context).colorScheme.primary,
+                                    : const Color(0xFF7C3AED),
                                 size: 16,
                               ),
                             ),
@@ -575,8 +948,8 @@ class _OverlayAppState extends State<OverlayApp> {
                           child: Container(
                             width: 28,
                             height: 28,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF4F46E5),
+                            decoration: BoxDecoration(
+                              color: _getMoodColor(),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(

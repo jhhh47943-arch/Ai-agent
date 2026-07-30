@@ -765,7 +765,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           _buildSettingsCard(
             icon: Icons.extension_outlined,
             title: 'Behavior & Extensions',
-            subtitle: 'Additional feature flags and overlay options',
+            subtitle: 'Your Partner AI circle, screen options',
             isDark: isDark,
             children: [
               SwitchListTile(
@@ -796,8 +796,29 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               if (FeatureFlags.floatingOverlayEnabled)
                 SwitchListTile(
-                  title: const Text('Enable Floating Agent Icon'),
-                  subtitle: const Text('Assign tasks without opening the app'),
+                  title: Row(
+                    children: [
+                      const Text('Your Partner '),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'NEW',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF7C3AED),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  subtitle: const Text(
+                    'Floating AI circle - talk, tap, hold to voice chat. Stays on screen even when app is closed.',
+                  ),
                   value: _floatingIconEnabled,
                   onChanged: (val) async {
                     if (val) {
@@ -822,15 +843,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                       if (await FlutterOverlayWindow.isActive() == false) {
                         await FlutterOverlayWindow.showOverlay(
                           enableDrag: true,
-                          overlayTitle: "StrangerAgent",
-                          overlayContent: "Floating Assistant",
+                          overlayTitle: "Your Partner",
+                          overlayContent: "AI Assistant",
                           flag: OverlayFlag.focusPointer,
                           alignment: OverlayAlignment.centerRight,
                           visibility: NotificationVisibility.visibilitySecret,
                           positionGravity: PositionGravity.auto,
                           startPosition: const OverlayPosition(0, 200),
-                          width: 56,
-                          height: 56,
+                          width: 60,
+                          height: 60,
                         );
                       }
                     } else {
