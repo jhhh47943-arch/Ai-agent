@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:android_intent_plus/android_intent.dart';
 import '../models/chat_message.dart';
 import '../services/ai_service.dart';
 import '../services/action_handler.dart';
@@ -37,8 +39,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isLoading = false;
   bool _isListening = false;
 
-  // Custom switch state: 'chat' or 'agent'
+  // Custom switch state: 'chat' or 'agent' or 'live'
   String _mode = 'chat';
+
+  // Live voice mode state (for Live Agent tab)
+  bool _liveVoiceActive = false;
+  bool _partnerEnabled = false;
 
   // Chat Session state tracking
   String _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
@@ -54,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _telegramService = TelegramService(_actionHandler, _aiService);
     _initServices();
     _startOverlayHistorySync();
+    _readPartnerToggleState(); // read partner state
     onOverlayTask = (task) => _sendMessage(task);
 
     NotificationService.onVoiceToggleTapped = () {
@@ -63,6 +70,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _startVoiceInput();
       }
     };
+  }
+
+  Future<void> _readPartnerToggleState() async {
+    final prefs = await SharedPreferences.getInstance();
+    _partnerEnabled = prefs.getBool('floating_icon_enabled') ?? false;
+    if (mounted) setState(() {});
   }
 
   Future<void> _initServices() async {
@@ -451,6 +464,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  // ─── LIVE AGENT VOICE MODE ────────────────────────────────────
+  Future<void> _startLiveVoice() async {
+    if (_liveVoiceActive) {
+      // Stop live voice
+      await _voiceService.stopListening();
+      setState(() => _liveVoiceActive = false);
+      return;
+    }
+
+    setState(() => _liveVoiceActive = true);
+
+    // Add a message indicating live mode
+    setState(() {
+      _messages.add(ChatMessage(
+        role: 'assistant',
+        content: '🎤 Live Agent mode ON!\n\nJust speak naturally. I will listen and respond.\nSay "stop" or tap the mic again to end.',
+      ));
+    });
+    _scrollToBottom();
+    await _saveSession();
+
+    // Start continuous voice loop
+    _runLiveVoiceLoop();
+  }
+
+  Future<void> _runLiveVoiceLoop() async {
+    while (_liveVoiceActive && mounted) {
+      final completer = Completer<void>();
+      await _voiceService.startListening(
+        onResult: (text) {
+          if (text.toLowerCase() == 'stop' || text.toLowerCase() == 'exit' || text.toLowerCase() == 'band koro') {
+            _liveVoiceActive = false;
+            _voiceService.speak('Voice mode stopped.');
+            if (mounted) setState(() {});
+            if (!completer.isCompleted) completer.complete();
+            return;
+          }
+          if (text.isNotEmpty) {
+            // Send message AND wait for response before continuing
+            _sendMessage(text).then((_) {
+              if (!completer.isCompleted) completer.complete();
+            });
+            return; // Wait for sendMessage to finish
+          }
+          if (!completer.isCompleted) completer.complete();
+        },
+        onDone: () {
+          if (!completer.isCompleted) completer.complete();
+        },
+      );
+      await completer.future.timeout(const Duration(seconds: 20), onTimeout: () {});
+    }
+  }
+
+  // ─── ACCESSIBILITY SETTINGS HELPER ────────────────────────────
+  Future<void> _openAccessibilitySettings() async {
+    try {
+      await const AndroidIntent(
+        action: 'android.settings.ACCESSIBILITY_SETTINGS',
+      ).launch();
+    } catch (e) {
+      developer.log('Open accessibility settings failed: $e');
+    }
+  }
+
   int _overlayUpdateGeneration = 0;
   bool _importingOverlayHistory = false;
 
@@ -458,13 +536,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!FeatureFlags.floatingOverlayEnabled) return;
     final generation = ++_overlayUpdateGeneration;
     final isBackground = _appLifecycleState == AppLifecycleState.paused;
-    final shouldBeActive = isBackground;
 
     bool granted = await FlutterOverlayWindow.isPermissionGranted();
     if (!granted || generation != _overlayUpdateGeneration) return;
 
     bool active = await FlutterOverlayWindow.isActive();
     if (generation != _overlayUpdateGeneration) return;
+
+    // If partner is enabled by user, keep overlay alive always.
+    // Only auto-manage when it's a task/automation scenario (isLoading in background).
+    if (_partnerEnabled) {
+      // Partner overlay is on: just ensure it's active
+      if (!active) {
+        await FlutterOverlayWindow.showOverlay(
+          enableDrag: true,
+          overlayTitle: "StrangerAgent",
+          overlayContent: "Floating Assistant",
+          flag: OverlayFlag.focusPointer,
+          alignment: OverlayAlignment.centerRight,
+          visibility: NotificationVisibility.visibilitySecret,
+          positionGravity: PositionGravity.auto,
+          startPosition: const OverlayPosition(0, 200),
+          width: 60,
+          height: 60,
+        );
+      }
+      // If a task is running in background, send history snapshot
+      if (_isLoading && isBackground && active) {
+        await _sendOverlayHistorySnapshot();
+      }
+      return;
+    }
+
+    // No partner mode: only show overlay during background tasks
+    final shouldBeActive = isBackground && _isLoading;
     if (shouldBeActive && !active) {
       await Future.delayed(const Duration(milliseconds: 200));
       if (generation != _overlayUpdateGeneration) return;
@@ -485,10 +590,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         height: 56,
       );
       if (_isLoading && _appLifecycleState == AppLifecycleState.paused) {
-        // Give the overlay isolate time to attach its listener, then send the
-        // full active conversation. A second snapshot makes cold starts
-        // reliable without duplicating messages because the overlay replaces
-        // its list atomically.
         await Future<void>.delayed(const Duration(milliseconds: 250));
         await _sendOverlayHistorySnapshot();
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -498,7 +599,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     } else if (shouldBeActive && active && _isLoading) {
       await _sendOverlayHistorySnapshot();
-    } else if (!shouldBeActive && active) {
+    } else if (!shouldBeActive && active && !_partnerEnabled) {
       try {
         await FlutterOverlayWindow.shareData(
           'OVERLAY_RESET|',
@@ -655,26 +756,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-              // Chat content area
-              Expanded(
-                child: _messages.isEmpty
-                    ? _buildEmptyState(isDark)
-                    : ListView.builder(
-                        controller: _scrollController,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
+              // Accessibility permission guide banner
+              if (_mode != 'live')
+                _buildAccessibilityBanner(isDark),
+
+              // Live Agent mode UI
+              if (_mode == 'live')
+                Expanded(
+                  child: _buildLiveAgentUI(isDark),
+                ),
+
+              // Chat content area (only for chat/agent mode)
+              if (_mode != 'live')
+                Expanded(
+                  child: _messages.isEmpty
+                      ? _buildEmptyState(isDark)
+                      : ListView.builder(
+                          controller: _scrollController,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          itemCount: _messages.length,
+                          itemBuilder: (context, index) {
+                            return MessageBubble(message: _messages[index]);
+                          },
                         ),
-                        itemCount: _messages.length,
-                        itemBuilder: (context, index) {
-                          return MessageBubble(message: _messages[index]);
-                        },
-                      ),
-              ),
+                ),
 
               // Think loading indicator
-              if (_isLoading)
+              if (_isLoading && _mode != 'live')
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
@@ -735,8 +847,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-              // Custom Input bar
-              _buildInputBar(isDark),
+              // Custom Input bar (only for chat/agent mode)
+              if (_mode != 'live')
+                _buildInputBar(isDark),
             ],
           ),
         ],
@@ -1084,6 +1197,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Icons.smart_toy_outlined,
               isDark,
             ),
+            _buildModeButton(
+              'live',
+              'Live',
+              Icons.wifi_tethering_rounded,
+              isDark,
+            ),
           ],
         ),
       ),
@@ -1149,6 +1268,186 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  // ─── LIVE AGENT UI ────────────────────────────────────────────
+  Widget _buildLiveAgentUI(bool isDark) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 20),
+
+          // Status text
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 400),
+            child: Text(
+              _liveVoiceActive ? 'I am listening...' : 'Tap to speak',
+              key: ValueKey(_liveVoiceActive),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: _liveVoiceActive
+                    ? Colors.green
+                    : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _liveVoiceActive
+                ? 'Speak naturally. I will respond.\nSay "stop" to end.'
+                : 'No text needed. Just talk to me.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF94A3B8),
+            ),
+          ),
+          const SizedBox(height: 48),
+
+          // BIG MIC BUTTON
+          GestureDetector(
+            onTap: () {
+              if (_isLoading) return;
+              _startLiveVoice();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              width: _liveVoiceActive ? 200 : 160,
+              height: _liveVoiceActive ? 200 : 160,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _liveVoiceActive
+                    ? Colors.green.withValues(alpha: 0.15)
+                    : Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+                border: Border.all(
+                  color: _liveVoiceActive
+                      ? Colors.green
+                      : Theme.of(context).colorScheme.primary,
+                  width: _liveVoiceActive ? 4 : 2.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: _liveVoiceActive
+                        ? Colors.green.withValues(alpha: 0.3)
+                        : Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                    blurRadius: _liveVoiceActive ? 30 : 15,
+                    spreadRadius: _liveVoiceActive ? 8 : 3,
+                  ),
+                ],
+              ),
+              child: _liveVoiceActive
+                  ? const Icon(Icons.mic_rounded, size: 80, color: Colors.green)
+                  : Icon(
+                      Icons.mic_rounded,
+                      size: 80,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+            ),
+          ),
+
+          const SizedBox(height: 40),
+
+          // Wave animation placeholder (pulsing dots)
+          if (_liveVoiceActive)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (i) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: AnimatedContainer(
+                    duration: Duration(milliseconds: 300 + (i * 100)),
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: Colors.green.withValues(alpha: 0.4 + (i * 0.12)),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                );
+              }),
+            ),
+
+          const SizedBox(height: 32),
+
+          // Accessibility button
+          TextButton.icon(
+            onPressed: _openAccessibilitySettings,
+            icon: const Icon(Icons.accessible_rounded, size: 18),
+            label: const Text(
+              'Enable Accessibility for screen tasks',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── ACCESSIBILITY BANNER ─────────────────────────────────────
+  Widget _buildAccessibilityBanner(bool isDark) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Material(
+        color: isDark
+            ? const Color(0xFF1A1A2E).withValues(alpha: 0.6)
+            : const Color(0xFFF0E7FF),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _openAccessibilitySettings,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.accessible_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Screen Access Needed',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Tap to enable Accessibility for automation tasks',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -286,7 +286,10 @@ class _OverlayAppState extends State<OverlayApp>
       setState(() { _messages.add(errMsg); });
     }
 
-    await Future.delayed(const Duration(milliseconds: 300));
+    // Wait for TTS to finish before listening again
+    await Future.delayed(const Duration(seconds: 2));
+    // Brief small delay to let mic settle
+    await Future.delayed(const Duration(milliseconds: 500));
   }
 
   Future<String> _listenForSpeech({int timeoutSeconds = 10}) async {
@@ -352,13 +355,22 @@ class _OverlayAppState extends State<OverlayApp>
   }
 
   bool _wantsScreenView(String text) {
-    final keywords = ["what's on", "what is on", "read screen", "look at", "what do you see", "screen", "পর্দা", "স্ক্রিন"];
+    final keywords = [
+      "what's on", "what is on", "read screen", "look at", "what do you see",
+      "screen", "my screen", "show screen",
+      "পর্দা", "স্ক্রিন", "পর্দায় কী", "স্ক্রিনে কী",
+    ];
     return keywords.any((kw) => text.toLowerCase().contains(kw));
   }
 
   bool _wantsAction(String text) {
-    final keywords = ['open ', 'send ', 'call ', 'set ', 'search ', 'find ', 'click ', 'type ', 'scroll '];
-    return keywords.any((kw) => text.toLowerCase().startsWith(kw));
+    final lower = text.toLowerCase();
+    final keywords = [
+      'open ', 'send ', 'call ', 'set ', 'search ', 'find ', 'click ',
+      'type ', 'scroll ', 'go to ', 'play ', 'launch ',
+      'ওপেন ', 'কল ', 'পাঠা', 'খুঁজ', 'সেট ',
+    ];
+    return keywords.any((kw) => lower.startsWith(kw) || lower.contains(kw));
   }
 
   Future<String> _readAndAnswer(String question) async {
@@ -483,18 +495,56 @@ class _OverlayAppState extends State<OverlayApp>
 
   OverlayPosition? _savedBubblePosition;
 
+  // ─── EXPAND / COLLAPSE ────────────────────────────────────────
   Future<void> _toggleExpanded() async {
     if (!_isExpanded) {
-      _savedBubblePosition = await FlutterOverlayWindow.getOverlayPosition();
-      await FlutterOverlayWindow.moveOverlay(const OverlayPosition(10, 300));
-      await FlutterOverlayWindow.resizeOverlay(300, 440, false);
-      setState(() { _isExpanded = true; _scrollToBottom(); });
-    } else {
-      await FlutterOverlayWindow.resizeOverlay(60, 60, true);
-      if (_savedBubblePosition != null) {
-        await FlutterOverlayWindow.moveOverlay(_savedBubblePosition!);
+      // Expand: save position, resize to panel size
+      try {
+        _savedBubblePosition = await FlutterOverlayWindow.getOverlayPosition();
+        await FlutterOverlayWindow.moveOverlay(const OverlayPosition(10, 100));
+        await FlutterOverlayWindow.resizeOverlay(310, 460, false);
+      } catch (e) {
+        // If resize fails, close and reopen
+        log("Resize failed, reopening: $e");
+        try { await FlutterOverlayWindow.closeOverlay(); } catch (_) {}
+        await FlutterOverlayWindow.showOverlay(
+          enableDrag: true,
+          overlayTitle: "StrangerAgent",
+          overlayContent: "",
+          flag: OverlayFlag.focusPointer,
+          alignment: OverlayAlignment.topLeft,
+          visibility: NotificationVisibility.visibilitySecret,
+          positionGravity: PositionGravity.auto,
+          startPosition: const OverlayPosition(10, 100),
+          width: 310,
+          height: 460,
+        );
       }
-      setState(() => _isExpanded = false);
+      if (mounted) setState(() { _isExpanded = true; _scrollToBottom(); });
+    } else {
+      // Collapse: resize back to bubble
+      try {
+        await FlutterOverlayWindow.resizeOverlay(60, 60, true);
+        if (_savedBubblePosition != null) {
+          await FlutterOverlayWindow.moveOverlay(_savedBubblePosition!);
+        }
+      } catch (e) {
+        log("Resize failed, reopening bubble: $e");
+        try { await FlutterOverlayWindow.closeOverlay(); } catch (_) {}
+        await FlutterOverlayWindow.showOverlay(
+          enableDrag: true,
+          overlayTitle: "StrangerAgent",
+          overlayContent: "Floating Assistant",
+          flag: OverlayFlag.focusPointer,
+          alignment: OverlayAlignment.centerRight,
+          visibility: NotificationVisibility.visibilitySecret,
+          positionGravity: PositionGravity.auto,
+          startPosition: _savedBubblePosition ?? const OverlayPosition(0, 200),
+          width: 60,
+          height: 60,
+        );
+      }
+      if (mounted) setState(() => _isExpanded = false);
     }
   }
 
@@ -551,12 +601,21 @@ class _OverlayAppState extends State<OverlayApp>
   // ─── PARTNER BUBBLE ──────────────────────────────────────────
   Widget _buildPartnerBubble() {
     return GestureDetector(
-      onTap: _toggleExpanded,
-      onLongPress: () {
-        // Long press = start direct voice mode immediately
+      onTap: () {
+        // Haptic-like visual feedback - quick flash
         _toggleExpanded();
-        Future.delayed(const Duration(milliseconds: 500), () {
-          _startDirectVoiceMode();
+      },
+      onLongPress: () {
+        // Long press = start direct voice mode immediately (with feedback)
+        // Show visual indication first by changing mood
+        _setMood('listening');
+        Future.delayed(const Duration(milliseconds: 400), () {
+          if (!mounted) return;
+          _toggleExpanded();
+          Future.delayed(const Duration(milliseconds: 600), () {
+            if (!mounted) return;
+            _startDirectVoiceMode();
+          });
         });
       },
       child: SizedBox.expand(
@@ -596,10 +655,10 @@ class _OverlayAppState extends State<OverlayApp>
   // ─── EXPANDED PANEL ──────────────────────────────────────────
   Widget _buildExpandedPanel() {
     return OverflowBox(
-      minWidth: 300, maxWidth: 300, minHeight: 440, maxHeight: 440,
+      minWidth: 310, maxWidth: 310, minHeight: 460, maxHeight: 460,
       alignment: Alignment.center,
       child: Container(
-        width: 300, height: 440,
+        width: 310, height: 460,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
