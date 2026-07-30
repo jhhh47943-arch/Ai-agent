@@ -60,7 +60,7 @@ class _OverlayAppState extends State<OverlayApp> {
       ChatMessage(
         role: 'assistant',
         content:
-            'Hi! I am your Private Agent. Ask me to perform any task on your screen.',
+            'Hi! I am your Stranger Agent. Ask me to perform any task on your screen.',
       ),
     );
   }
@@ -123,8 +123,8 @@ class _OverlayAppState extends State<OverlayApp> {
   Future<void> _initializeServices() async {
     // 1. Send registration broadcast first so native MethodChannels are active
     final intent = const AndroidIntent(
-      action: 'com.orailnoor.privateagent.REGISTER_BACKGROUND_CHANNELS',
-      package: 'com.orailnoor.privateagent',
+      action: 'com.orailnoor.strangeragent.REGISTER_BACKGROUND_CHANNELS',
+      package: 'com.orailnoor.strangeragent',
     );
     try {
       await intent.sendBroadcast();
@@ -334,8 +334,8 @@ class _OverlayAppState extends State<OverlayApp> {
     const intent = AndroidIntent(
       action: 'android.intent.action.MAIN',
       category: 'android.intent.category.LAUNCHER',
-      package: 'com.orailnoor.privateagent',
-      componentName: 'com.orailnoor.privateagent.MainActivity',
+      package: 'com.orailnoor.strangeragent',
+      componentName: 'com.orailnoor.strangeragent.MainActivity',
       flags: <int>[
         Flag.FLAG_ACTIVITY_NEW_TASK,
         Flag.FLAG_ACTIVITY_REORDER_TO_FRONT,
@@ -364,7 +364,7 @@ class _OverlayAppState extends State<OverlayApp> {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.25),
+                  color: Colors.black.withValues(alpha: 0.25),
                   blurRadius: 8,
                   spreadRadius: 1,
                   offset: const Offset(0, 2),
@@ -396,7 +396,7 @@ class _OverlayAppState extends State<OverlayApp> {
           border: Border.all(color: const Color(0xFFEAEAEA), width: 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
+              color: Colors.black.withValues(alpha: 0.15),
               blurRadius: 12,
               spreadRadius: 2,
               offset: const Offset(0, 4),
@@ -426,7 +426,7 @@ class _OverlayAppState extends State<OverlayApp> {
                       ),
                       const SizedBox(width: 8),
                       const Text(
-                        'Private Agent',
+                        'Stranger Agent',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -439,7 +439,7 @@ class _OverlayAppState extends State<OverlayApp> {
                     children: [
                       Semantics(
                         button: true,
-                        label: 'Open PrivateAgent',
+                        label: 'Open StrangerAgent',
                         child: GestureDetector(
                           onTap: () => unawaited(_openMainApp()),
                           child: const Padding(

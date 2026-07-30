@@ -1,4 +1,4 @@
-name: private_agent
+name: stranger_agent
 description: "AI agent for Android"
 publish_to: "none"
 version: 1.0.2+2021
@@ -41,7 +41,7 @@ dependencies:
 
   # Shizuku (optional)
   shizuku_api: ^1.2.2
-  share_plus: ^13.2.0
+  share_plus: ^13.3.0
   intl: ^0.20.3
   flutter_overlay_window: ^0.5.0
   flutter_markdown: ^0.7.7+1
