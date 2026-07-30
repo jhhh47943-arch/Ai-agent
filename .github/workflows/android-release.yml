@@ -3,8 +3,15 @@ name: Android release artifacts
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read

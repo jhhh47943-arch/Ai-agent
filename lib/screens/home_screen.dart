@@ -64,8 +64,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     };
   }
-    };
-  }
 
   Future<void> _initServices() async {
     await _aiService.init();
@@ -386,7 +384,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     }
   }
-  }
 
   void _startOverlayHistorySync() {
     _overlayHistoryTimer?.cancel();
@@ -404,30 +401,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _handleAppForegrounded() async {
     await _updateOverlayState();
     await _importOverlayChatHistory();
-  }
-
-  void _startVoiceInput() {
-    if (_isListening) return;
-    _voiceService.startListening(
-      onResult: (text) {
-        if (text.isNotEmpty) {
-          _textController.text = text;
-          _sendMessage(text);
-        }
-      },
-      onDone: () {
-        setState(() => _isListening = false);
-        unawaited(
-          _notificationService.showVoiceToggleNotification(
-            isListening: false,
-          ),
-        );
-      },
-    );
-    setState(() => _isListening = true);
-    unawaited(
-      _notificationService.showVoiceToggleNotification(isListening: true),
-    );
   }
 
   void _startVoiceInput() {

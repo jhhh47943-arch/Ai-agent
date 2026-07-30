@@ -23,8 +23,8 @@ class NotificationService {
 
     await _notificationsPlugin.initialize(
       initializationSettings,
-      onSelectNotification: (String? payload) async {
-        if (payload == 'voice_toggle' &&
+      onDidReceiveNotificationResponse: (NotificationResponse response) async {
+        if (response.payload == 'voice_toggle' &&
             onVoiceToggleTapped != null) {
           onVoiceToggleTapped!();
         }
