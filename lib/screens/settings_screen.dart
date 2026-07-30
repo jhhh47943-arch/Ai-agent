@@ -787,7 +787,47 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [_buildAccessibilityCard()],
           ),
 
-          // 7. System Permissions Card
+          // 7. Custom Prompt Editor Card
+          _buildSettingsCard(
+            icon: Icons.edit_note_rounded,
+            title: 'Custom Prompts',
+            subtitle: 'Customize AI behavior with your own system prompts',
+            isDark: isDark,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Edit Agent Prompt'),
+                subtitle: const Text(
+                  'Customize how the AI behaves during automation',
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                onTap: () => _showPromptEditor(context, isAgentMode: true),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Edit Chat Prompt'),
+                subtitle: const Text(
+                  'Customize how the AI behaves during conversation',
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                onTap: () => _showPromptEditor(context, isAgentMode: false),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Reset Prompts',
+                  style: TextStyle(color: Colors.red),
+                ),
+                subtitle: const Text(
+                  'Restore default system prompts',
+                ),
+                trailing: const Icon(Icons.restore_rounded, size: 16),
+                onTap: () => _resetPrompts(context),
+              ),
+            ],
+          ),
+
+          // 8. System Permissions Card
           _buildSettingsCard(
             icon: Icons.security_outlined,
             title: 'App Permissions',
@@ -1094,5 +1134,123 @@ class _SettingsScreenState extends State<SettingsScreen>
         );
       },
     );
+  }
+
+  Future<void> _showPromptEditor(BuildContext context, {required bool isAgentMode}) async {
+    final currentPrompt = isAgentMode
+        ? widget.aiService.customSystemPrompt
+        : widget.aiService.customChatPrompt;
+    final defaultPrompt = isAgentMode
+        ? 'You are StrangerAgent, a helpful AI assistant that controls an Android phone...'
+        : 'You are StrangerAgent, a helpful conversational AI assistant...';
+    final controller = TextEditingController(
+      text: currentPrompt ?? '',
+    );
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isAgentMode ? 'Edit Agent Prompt' : 'Edit Chat Prompt'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Customize the system prompt sent to the AI. Leave empty to use the default.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: 12,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                decoration: InputDecoration(
+                  hintText: 'Enter custom prompt (or leave empty for default)',
+                  hintStyle: const TextStyle(fontSize: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  filled: true,
+                  fillColor: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFF8FAFC),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Default: $defaultPrompt',
+                style: const TextStyle(fontSize: 10, color: Colors.grey),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              controller.clear();
+              Navigator.pop(context, true);
+            },
+            child: const Text('Reset to Default'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == true) {
+      final text = controller.text;
+      await widget.aiService.saveCustomPrompts(
+        systemPrompt: isAgentMode ? text : null,
+        chatPrompt: isAgentMode ? null : text,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Prompt saved successfully!')),
+        );
+      }
+    }
+    controller.dispose();
+  }
+
+  Future<void> _resetPrompts(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset Prompts'),
+        content: const Text(
+          'Are you sure you want to restore all default system prompts?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await widget.aiService.resetCustomPrompts();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Prompts reset to defaults!')),
+        );
+      }
+    }
   }
 }

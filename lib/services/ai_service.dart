@@ -105,6 +105,9 @@ Provide direct, natural, and friendly text responses. You cannot perform device 
 Answer questions, explain concepts, brainstorm, write emails/messages, and chat with the user in plain text or markdown format.
 ''';
 
+  String? _customSystemPrompt;
+  String? _customChatPrompt;
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _apiKey = prefs.getString('api_key');
@@ -116,6 +119,8 @@ Answer questions, explain concepts, brainstorm, write emails/messages, and chat 
     _maxTokens = prefs.getInt('api_max_tokens') ?? 1024;
     _useScreenCompression = prefs.getBool('api_use_screen_compression') ?? true;
     _useSystemPrompt = prefs.getBool('api_use_system_prompt') ?? true;
+    _customSystemPrompt = prefs.getString('custom_system_prompt');
+    _customChatPrompt = prefs.getString('custom_chat_prompt');
   }
 
   Future<void> saveSettings({
@@ -184,6 +189,42 @@ Answer questions, explain concepts, brainstorm, write emails/messages, and chat 
   int get maxTokens => _maxTokens;
   bool get useScreenCompression => _useScreenCompression;
   bool get useSystemPrompt => _useSystemPrompt;
+  String? get customSystemPrompt => _customSystemPrompt;
+  String? get customChatPrompt => _customChatPrompt;
+
+  String get effectiveSystemPrompt =>
+      _customSystemPrompt ?? _systemPrompt;
+  String get effectiveChatPrompt =>
+      _customChatPrompt ?? _chatSystemPrompt;
+
+  Future<void> saveCustomPrompts({
+    String? systemPrompt,
+    String? chatPrompt,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (systemPrompt != null) {
+      _customSystemPrompt = systemPrompt.trim().isEmpty ? null : systemPrompt;
+      await prefs.setString(
+        'custom_system_prompt',
+        _customSystemPrompt ?? '',
+      );
+    }
+    if (chatPrompt != null) {
+      _customChatPrompt = chatPrompt.trim().isEmpty ? null : chatPrompt;
+      await prefs.setString(
+        'custom_chat_prompt',
+        _customChatPrompt ?? '',
+      );
+    }
+  }
+
+  Future<void> resetCustomPrompts() async {
+    final prefs = await SharedPreferences.getInstance();
+    _customSystemPrompt = null;
+    _customChatPrompt = null;
+    await prefs.remove('custom_system_prompt');
+    await prefs.remove('custom_chat_prompt');
+  }
 
   int get _effectiveMaxTokens {
     // GLM is a reasoning model. With the app's 1,024-token default it can
@@ -223,7 +264,7 @@ Answer questions, explain concepts, brainstorm, write emails/messages, and chat 
 
     try {
       // Build the prompt including system instructions
-      final systemPrompt = isAgentMode ? _systemPrompt : _chatSystemPrompt;
+      final systemPrompt = isAgentMode ? effectiveSystemPrompt : effectiveChatPrompt;
       final messages = [
         if (_useSystemPrompt) {'role': 'system', 'content': systemPrompt},
         ..._conversationHistory,
@@ -335,7 +376,7 @@ Answer questions, explain concepts, brainstorm, write emails/messages, and chat 
     }
 
     try {
-      final systemPrompt = isAgentMode ? _systemPrompt : _chatSystemPrompt;
+      final systemPrompt = isAgentMode ? effectiveSystemPrompt : effectiveChatPrompt;
       final messages = [
         if (_useSystemPrompt) {'role': 'system', 'content': systemPrompt},
         ..._conversationHistory,

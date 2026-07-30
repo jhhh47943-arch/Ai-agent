@@ -54,8 +54,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _telegramService = TelegramService(_actionHandler, _aiService);
     _initServices();
     _startOverlayHistorySync();
-    // Register as the handler for overlay bubble tasks
     onOverlayTask = (task) => _sendMessage(task);
+
+    NotificationService.onVoiceToggleTapped = () {
+      if (_isListening) {
+        _voiceService.stopListening();
+      } else {
+        _startVoiceInput();
+      }
+    };
+  }
+    };
   }
 
   Future<void> _initServices() async {
@@ -366,10 +375,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _startOverlayHistorySync();
       unawaited(_handleAppForegrounded());
+      unawaited(_notificationService.cancelVoiceToggleNotification());
     } else {
       _overlayHistoryTimer?.cancel();
       _updateOverlayState();
+      unawaited(
+        _notificationService.showVoiceToggleNotification(
+          isListening: false,
+        ),
+      );
     }
+  }
   }
 
   void _startOverlayHistorySync() {
@@ -388,6 +404,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _handleAppForegrounded() async {
     await _updateOverlayState();
     await _importOverlayChatHistory();
+  }
+
+  void _startVoiceInput() {
+    if (_isListening) return;
+    _voiceService.startListening(
+      onResult: (text) {
+        if (text.isNotEmpty) {
+          _textController.text = text;
+          _sendMessage(text);
+        }
+      },
+      onDone: () {
+        setState(() => _isListening = false);
+        unawaited(
+          _notificationService.showVoiceToggleNotification(
+            isListening: false,
+          ),
+        );
+      },
+    );
+    setState(() => _isListening = true);
+    unawaited(
+      _notificationService.showVoiceToggleNotification(isListening: true),
+    );
+  }
+
+  void _startVoiceInput() {
+    if (_isListening) return;
+    _voiceService.startListening(
+      onResult: (text) {
+        if (text.isNotEmpty) {
+          _textController.text = text;
+          _sendMessage(text);
+        }
+      },
+      onDone: () {
+        setState(() => _isListening = false);
+        unawaited(
+          _notificationService.showVoiceToggleNotification(
+            isListening: false,
+          ),
+        );
+      },
+    );
+    setState(() => _isListening = true);
+    unawaited(
+      _notificationService.showVoiceToggleNotification(isListening: true),
+    );
   }
 
   Future<void> _importOverlayChatHistory() async {
@@ -491,7 +555,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             children: [
               TextSpan(
-                text: 'Private',
+                text: 'Stranger',
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
                   color: Theme.of(context).colorScheme.primary,
