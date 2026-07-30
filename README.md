@@ -105,4 +105,4 @@ This project is open-source and available for modification under the MIT License
 ## Links
 
 - GitHub: https://github.com/orailnoor/stranger-agent
-- YouTube: https://www.youtube.com/@orailnoor
+
