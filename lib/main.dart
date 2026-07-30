@@ -85,16 +85,15 @@ class StrangerAgentApp extends StatelessWidget {
           themeMode: currentMode,
           theme: ThemeData(
             brightness: Brightness.light,
-            primaryColor: const Color(0xFF4F46E5), // Indigo-600
-            scaffoldBackgroundColor: const Color(
-              0xFFF8FAFC,
-            ), // Slate-50 background
+            primaryColor: const Color(0xFF7C3AED), // Vibrant Purple
+            scaffoldBackgroundColor: const Color(0xFFF5F3FF), // Light purple tint
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF4F46E5), // Indigo-600
-              secondary: Color(0xFF0EA5E9), // Sky-500
+              primary: Color(0xFF7C3AED), // Vibrant Purple
+              secondary: Color(0xFF06B6D4), // Cyan
+              tertiary: Color(0xFFF59E0B), // Amber accent
               surface: Color(0xFFFFFFFF),
-              onSurface: Color(0xFF1E293B), // Slate-800
-              surfaceContainerHighest: Color(0xFFF1F5F9), // Slate-100
+              onSurface: Color(0xFF1E1B4B), // Deep indigo text
+              surfaceContainerHighest: Color(0xFFEDE9FE), // Light purple
               error: Colors.redAccent,
             ),
             useMaterial3: true,
@@ -103,8 +102,8 @@ class StrangerAgentApp extends StatelessWidget {
               elevation: 0,
               scrolledUnderElevation: 0,
               backgroundColor: Colors.transparent,
-              foregroundColor: Color(0xFF1E293B),
-              iconTheme: IconThemeData(color: Color(0xFF1E293B)),
+              foregroundColor: Color(0xFF1E1B4B),
+              iconTheme: IconThemeData(color: Color(0xFF7C3AED)),
               systemOverlayStyle: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
                 statusBarIconBrightness: Brightness.dark,
@@ -115,26 +114,43 @@ class StrangerAgentApp extends StatelessWidget {
               elevation: 0,
               color: const Color(0xFFFFFFFF),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
                 side: const BorderSide(
-                  color: Color(0xFFE2E8F0),
+                  color: Color(0xFFE0E7FF),
                   width: 1.2,
-                ), // Slate-200
+                ),
               ),
+            ),
+            floatingActionButtonTheme: const FloatingActionButtonThemeData(
+              backgroundColor: Color(0xFF7C3AED),
+              foregroundColor: Colors.white,
+            ),
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return const Color(0xFF7C3AED);
+                }
+                return Colors.grey;
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return const Color(0xFF7C3AED).withValues(alpha: 0.3);
+                }
+                return Colors.grey.withValues(alpha: 0.2);
+              }),
             ),
           ),
           darkTheme: ThemeData(
             brightness: Brightness.dark,
-            primaryColor: const Color(0xFF6366F1), // Indigo-500
-            scaffoldBackgroundColor: const Color(
-              0xFF0B0F19,
-            ), // Midnight deep slate
+            primaryColor: const Color(0xFF8B5CF6), // Lighter purple for dark
+            scaffoldBackgroundColor: const Color(0xFF0F0A1E), // Deep dark purple
             colorScheme: const ColorScheme.dark(
-              primary: Color(0xFF6366F1), // Indigo-500
-              secondary: Color(0xFF38BDF8), // Sky-400
-              surface: Color(0xFF151D30), // Midnight gray-blue card background
-              onSurface: Color(0xFFF8FAFC), // Slate-50 text
-              surfaceContainerHighest: Color(0xFF1E293B), // Slate-800
+              primary: Color(0xFF8B5CF6), // Lighter Purple
+              secondary: Color(0xFF22D3EE), // Cyan
+              tertiary: Color(0xFFFBBF24), // Amber
+              surface: Color(0xFF1C1135), // Dark purple card
+              onSurface: Color(0xFFEDE9FE), // Light purple text
+              surfaceContainerHighest: Color(0xFF2E1F54),
               error: Colors.redAccent,
             ),
             useMaterial3: true,
@@ -143,8 +159,8 @@ class StrangerAgentApp extends StatelessWidget {
               elevation: 0,
               scrolledUnderElevation: 0,
               backgroundColor: Colors.transparent,
-              foregroundColor: Color(0xFFF8FAFC),
-              iconTheme: IconThemeData(color: Color(0xFFF8FAFC)),
+              foregroundColor: Color(0xFFEDE9FE),
+              iconTheme: IconThemeData(color: Color(0xFF8B5CF6)),
               systemOverlayStyle: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
                 statusBarIconBrightness: Brightness.light,
@@ -153,14 +169,32 @@ class StrangerAgentApp extends StatelessWidget {
             ),
             cardTheme: CardThemeData(
               elevation: 0,
-              color: const Color(0xFF151D30),
+              color: const Color(0xFF1C1135),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
                 side: BorderSide(
-                  color: const Color(0xFF243049).withValues(alpha: 0.4),
+                  color: const Color(0xFF3B2A6B).withValues(alpha: 0.4),
                   width: 1.2,
                 ),
               ),
+            ),
+            floatingActionButtonTheme: const FloatingActionButtonThemeData(
+              backgroundColor: Color(0xFF8B5CF6),
+              foregroundColor: Colors.white,
+            ),
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return const Color(0xFF8B5CF6);
+                }
+                return Colors.grey;
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return const Color(0xFF8B5CF6).withValues(alpha: 0.3);
+                }
+                return Colors.grey.withValues(alpha: 0.2);
+              }),
             ),
           ),
           home: onboardingCompleted

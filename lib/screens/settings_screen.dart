@@ -35,7 +35,9 @@ class _SettingsScreenState extends State<SettingsScreen>
   late TextEditingController _baseUrlController;
   late TextEditingController _modelController;
   late TextEditingController _telegramTokenController;
+  late TextEditingController _geminiVoiceController;
   bool _obscureKey = true;
+  bool _obscureGeminiKey = true;
   bool _telegramEnabled = false;
   double _maxSteps = 15;
   bool _disableMaxSteps = false;
@@ -45,6 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _useSystemPrompt = true;
   bool _floatingIconEnabled = false;
   bool _isOverlayPermissionGranted = false;
+  String _voiceGender = 'female';
 
   final Map<String, PermissionStatus> _permissions = {};
 
@@ -67,6 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
     _useScreenCompression = widget.aiService.useScreenCompression;
     _useSystemPrompt = widget.aiService.useSystemPrompt;
+    _initVoiceSettings();
 
     // Auto-save listeners
     _apiKeyController.addListener(_autoSave);
@@ -79,6 +83,14 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (FeatureFlags.floatingOverlayEnabled) {
       _checkOverlayStatus();
     }
+  }
+
+  Future<void> _initVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final geminiKey = prefs.getString('gemini_voice_api_key') ?? '';
+    _geminiVoiceController = TextEditingController(text: geminiKey);
+    _voiceGender = prefs.getString('voice_gender') ?? 'female';
+    _geminiVoiceController.addListener(_autoSaveVoice);
   }
 
   Future<void> _checkOverlayStatus() async {
@@ -100,12 +112,21 @@ class _SettingsScreenState extends State<SettingsScreen>
     _modelController.removeListener(_autoSave);
     _telegramTokenController.removeListener(_autoSave);
     _maxTokensController.removeListener(_autoSave);
+    _geminiVoiceController.removeListener(_autoSaveVoice);
     _apiKeyController.dispose();
     _baseUrlController.dispose();
     _modelController.dispose();
     _telegramTokenController.dispose();
     _maxTokensController.dispose();
+    _geminiVoiceController.dispose();
     super.dispose();
+  }
+
+  void _autoSaveVoice() async {
+    final key = _geminiVoiceController.text.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('gemini_voice_api_key', key);
+    await prefs.setString('voice_gender', _voiceGender);
   }
 
   @override
@@ -582,7 +603,82 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 3. Parameters & Tuning Card
+          // 3. Voice Settings Card
+          _buildSettingsCard(
+            icon: Icons.record_voice_over_rounded,
+            title: 'Voice Settings',
+            subtitle: 'Gemini API for realistic voice & gender selection',
+            isDark: isDark,
+            children: [
+              TextField(
+                controller: _geminiVoiceController,
+                decoration: _buildInputDecoration(
+                  labelText: 'Gemini API Key (for voice)',
+                  hintText: 'Enter your Gemini API key',
+                  prefixIcon: const Icon(Icons.key_rounded, size: 18),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureGeminiKey ? Icons.visibility_off : Icons.visibility,
+                      size: 18,
+                    ),
+                    onPressed: () => setState(() => _obscureGeminiKey = !_obscureGeminiKey),
+                  ),
+                ),
+                obscureText: _obscureGeminiKey,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Add your Gemini API key for ultra-realistic voice synthesis. '
+                'Get a free key at aistudio.google.com',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Voice Gender: ${_voiceGender == "female" ? "Female" : "Male"}',
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: Theme.of(context).colorScheme.primary,
+                  selectedForegroundColor: Colors.white,
+                  backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  foregroundColor: isDark ? Colors.white : Colors.black87,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: 'female',
+                    label: Text('Female', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    icon: Icon(Icons.female, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: 'male',
+                    label: Text('Male', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    icon: Icon(Icons.male, size: 16),
+                  ),
+                ],
+                selected: {_voiceGender},
+                onSelectionChanged: (Set<String> newSelection) {
+                  setState(() => _voiceGender = newSelection.first);
+                  _autoSaveVoice();
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Use voice commands to talk to the AI and control your phone hands-free!',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+          ),
+
+          // 5. Parameters & Tuning Card
           _buildSettingsCard(
             icon: Icons.tune_outlined,
             title: 'Tuning & Boundaries',
@@ -665,7 +761,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 4. Behavior & Extensions Card
+          // 6. Behavior & Extensions Card
           _buildSettingsCard(
             icon: Icons.extension_outlined,
             title: 'Behavior & Extensions',
@@ -750,7 +846,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 5. Telegram Remote Access Card
+          // 7. Telegram Remote Access Card
           _buildSettingsCard(
             icon: Icons.send_and_archive_outlined,
             title: 'Telegram Remote Access',
@@ -778,7 +874,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 6. Accessibility Screen Control Card
+          // 8. Accessibility Screen Control Card
           _buildSettingsCard(
             icon: Icons.visibility_outlined,
             title: 'Screen Control (Accessibility)',
@@ -787,7 +883,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [_buildAccessibilityCard()],
           ),
 
-          // 7. Custom Prompt Editor Card
+          // 9. Custom Prompt Editor Card
           _buildSettingsCard(
             icon: Icons.edit_note_rounded,
             title: 'Custom Prompts',
@@ -827,7 +923,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 8. System Permissions Card
+          // 10. App Permissions Card
           _buildSettingsCard(
             icon: Icons.security_outlined,
             title: 'App Permissions',
@@ -836,7 +932,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: _buildPermissionTiles(),
           ),
 
-          // 8. Task History Card
+          // 11. Execution Logs Card
           _buildSettingsCard(
             icon: Icons.history_outlined,
             title: 'Execution logs',
@@ -862,18 +958,55 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
-          // 9. About / Links Card
+          // 12. About / Instructions Card
           _buildSettingsCard(
             icon: Icons.info_outline_rounded,
-            title: 'About StrangerAgent',
-            subtitle: 'Resources and repository access',
+            title: 'About & Instructions',
+            subtitle: 'How to use StrangerAgent',
             isDark: isDark,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'How to use StrangerAgent:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+              _buildInstructionItem(
+                Icons.vpn_key_rounded,
+                'Step 1: Add API Key',
+                'Go to AI Engine Configuration and add your API key from OpenRouter, DeepSeek, or any OpenAI-compatible provider.',
+                isDark,
+              ),
+              _buildInstructionItem(
+                Icons.record_voice_over_rounded,
+                'Step 2: Voice Setup',
+                'Add your Gemini API key in Voice Settings for realistic voice. Choose Male or Female voice.',
+                isDark,
+              ),
+              _buildInstructionItem(
+                Icons.visibility_rounded,
+                'Step 3: Enable Accessibility',
+                'Go to Android Settings > Accessibility > StrangerAgent Screen Control and enable it.',
+                isDark,
+              ),
+              _buildInstructionItem(
+                Icons.mic_rounded,
+                'Step 4: Voice Commands',
+                'Tap the mic button and speak. Say things like "Open YouTube" or "Call Mom" or just chat naturally.',
+                isDark,
+              ),
+              const Divider(height: 24),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Project Repository'),
-                subtitle: const Text('View source code on GitHub'),
+                title: const Text('GitHub Repository'),
+                subtitle: const Text('Star us on GitHub!'),
                 leading: const Icon(Icons.code_rounded),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
                 onTap: () {
                   launchUrl(
                     Uri.parse('https://github.com/orailnoor/stranger-agent'),
@@ -883,35 +1016,57 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Orailnoor on YouTube'),
-                subtitle: const Text('Subscribe for tutorials and updates'),
-                leading: const Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: Colors.red,
-                ),
+                title: const Text('YouTube Tutorial'),
+                subtitle: const Text('Watch setup guide on YouTube'),
+                leading: const Icon(Icons.play_circle_fill_rounded, color: Colors.red),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
                 onTap: () {
                   launchUrl(
-                    Uri.parse('https://www.youtube.com/orailnoor'),
-                    mode: LaunchMode.externalApplication,
-                  );
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Tech Jarves on YouTube'),
-                subtitle: const Text('Subscribe for tutorials and updates'),
-                leading: const Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: Colors.red,
-                ),
-                onTap: () {
-                  launchUrl(
-                    Uri.parse('https://www.youtube.com/techjarves'),
+                    Uri.parse('https://www.youtube.com/@orailnoor'),
                     mode: LaunchMode.externalApplication,
                   );
                 },
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInstructionItem(IconData icon, String title, String subtitle, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
