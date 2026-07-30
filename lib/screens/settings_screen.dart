@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
 import '../services/ai_service.dart';
+import '../services/voice_service.dart';
 import '../services/shizuku_service.dart';
 import '../services/screen_automation_service.dart';
 import '../services/telegram_service.dart';
@@ -48,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _floatingIconEnabled = false;
   bool _isOverlayPermissionGranted = false;
   String _voiceGender = 'female';
+  String _voiceLanguage = 'en-US';
 
   final Map<String, PermissionStatus> _permissions = {};
 
@@ -90,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     final geminiKey = prefs.getString('gemini_voice_api_key') ?? '';
     _geminiVoiceController = TextEditingController(text: geminiKey);
     _voiceGender = prefs.getString('voice_gender') ?? 'female';
+    _voiceLanguage = prefs.getString('voice_language') ?? 'en-US';
     _geminiVoiceController.addListener(_autoSaveVoice);
   }
 
@@ -127,6 +130,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('gemini_voice_api_key', key);
     await prefs.setString('voice_gender', _voiceGender);
+    await prefs.setString('voice_language', _voiceLanguage);
   }
 
   @override
@@ -607,7 +611,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           _buildSettingsCard(
             icon: Icons.record_voice_over_rounded,
             title: 'Voice Settings',
-            subtitle: 'Gemini API for realistic voice & gender selection',
+            subtitle: 'Gemini, language, gender - realistic AI voice',
             isDark: isDark,
             children: [
               TextField(
@@ -636,6 +640,55 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
               ),
               const SizedBox(height: 16),
+
+              // Language selector
+              Text(
+                'Voice Language: ${VoiceService.supportedLanguages.entries.firstWhere(
+                  (e) => e.value == _voiceLanguage,
+                  orElse: () => const MapEntry('English', 'en-US'),
+                ).key}',
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: _voiceLanguage,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                ),
+                items: VoiceService.supportedLanguages.entries.map((entry) {
+                  return DropdownMenuItem(
+                    value: entry.value,
+                    child: Row(
+                      children: [
+                        Icon(
+                          _getLanguageIcon(entry.key),
+                          size: 16,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(entry.key, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (String? newValue) {
+                  if (newValue != null) {
+                    setState(() => _voiceLanguage = newValue);
+                    _autoSaveVoice();
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Gender selector
               Text(
                 'Voice Gender: ${_voiceGender == "female" ? "Female" : "Male"}',
                 style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
@@ -666,13 +719,28 @@ class _SettingsScreenState extends State<SettingsScreen>
                   _autoSaveVoice();
                 },
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Use voice commands to talk to the AI and control your phone hands-free!',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                  fontStyle: FontStyle.italic,
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C3AED).withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.15)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.tips_and_updates_rounded, size: 16, color: Color(0xFF7C3AED)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Long-press the Partner circle or tap 🎤 in the expanded panel for live voice chat!',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1006,7 +1074,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               _buildInstructionItem(
                 Icons.record_voice_over_rounded,
                 'Step 2: Voice Setup',
-                'Add your Gemini API key in Voice Settings for realistic voice. Choose Male or Female voice.',
+                'Add your Gemini API key in Voice Settings for realistic voice. Choose language (Bangla/English/Hindi) and Male/Female voice.',
                 isDark,
               ),
               _buildInstructionItem(
@@ -1017,8 +1085,14 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               _buildInstructionItem(
                 Icons.mic_rounded,
-                'Step 4: Voice Commands',
-                'Tap the mic button and speak. Say things like "Open YouTube" or "Call Mom" or just chat naturally.',
+                'Step 4: Live Voice Chat',
+                'Long-press the Partner circle or tap 🎤 for live voice conversation. Speak naturally - AI will respond! Say "stop" to end voice mode.',
+                isDark,
+              ),
+              _buildInstructionItem(
+                Icons.wifi_tethering_rounded,
+                'Step 5: Agent Tasks',
+                'For phone tasks, type or speak commands like "Open YouTube", "Call Mom", "Set alarm for 7am". Voice works in English & Bangla!',
                 isDark,
               ),
               const Divider(height: 24),
@@ -1092,6 +1166,19 @@ class _SettingsScreenState extends State<SettingsScreen>
         ],
       ),
     );
+  }
+
+  IconData _getLanguageIcon(String lang) {
+    switch (lang) {
+      case 'Bangla':
+        return Icons.translate;
+      case 'English':
+        return Icons.language;
+      case 'Hindi':
+        return Icons.translate;
+      default:
+        return Icons.language;
+    }
   }
 
   List<Widget> _buildPermissionTiles() {
