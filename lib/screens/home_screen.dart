@@ -10,6 +10,7 @@ import '../services/ai_service.dart';
 import '../services/action_handler.dart';
 import '../services/voice_service.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/live_voice_view.dart';
 import '../services/telegram_service.dart';
 import '../services/chat_history_service.dart';
 import '../services/notification_service.dart';
@@ -42,8 +43,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // Custom switch state: 'chat' or 'agent' or 'live'
   String _mode = 'chat';
 
-  // Live voice mode state (for Live Agent tab)
-  bool _liveVoiceActive = false;
+  // Partner (floating circle) toggle state
   bool _partnerEnabled = false;
 
   // Chat Session state tracking
@@ -465,58 +465,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   // ─── LIVE AGENT VOICE MODE ────────────────────────────────────
-  Future<void> _startLiveVoice() async {
-    if (_liveVoiceActive) {
-      // Stop live voice
-      await _voiceService.stopListening();
-      setState(() => _liveVoiceActive = false);
-      return;
-    }
-
-    setState(() => _liveVoiceActive = true);
-
-    // Add a message indicating live mode
-    setState(() {
-      _messages.add(ChatMessage(
-        role: 'assistant',
-        content: '🎤 Live Agent mode ON!\n\nJust speak naturally. I will listen and respond.\nSay "stop" or tap the mic again to end.',
-      ));
-    });
-    _scrollToBottom();
-    await _saveSession();
-
-    // Start continuous voice loop
-    _runLiveVoiceLoop();
-  }
-
-  Future<void> _runLiveVoiceLoop() async {
-    while (_liveVoiceActive && mounted) {
-      final completer = Completer<void>();
-      await _voiceService.startListening(
-        onResult: (text) {
-          if (text.toLowerCase() == 'stop' || text.toLowerCase() == 'exit' || text.toLowerCase() == 'band koro') {
-            _liveVoiceActive = false;
-            _voiceService.speak('Voice mode stopped.');
-            if (mounted) setState(() {});
-            if (!completer.isCompleted) completer.complete();
-            return;
-          }
-          if (text.isNotEmpty) {
-            // Send message AND wait for response before continuing
-            _sendMessage(text).then((_) {
-              if (!completer.isCompleted) completer.complete();
-            });
-            return; // Wait for sendMessage to finish
-          }
-          if (!completer.isCompleted) completer.complete();
-        },
-        onDone: () {
-          if (!completer.isCompleted) completer.complete();
-        },
-      );
-      await completer.future.timeout(const Duration(seconds: 20), onTimeout: () {});
-    }
-  }
+  // The live mode UI is handled by LiveVoicePanel (widgets/live_voice_view.dart).
+  // Gemini Live runs the realtime voice conversation; every device task is
+  // routed through the existing agent pipeline (AiService + ActionHandler).
 
   // ─── ACCESSIBILITY SETTINGS HELPER ────────────────────────────
   Future<void> _openAccessibilitySettings() async {
@@ -1275,116 +1226,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // ─── LIVE AGENT UI ────────────────────────────────────────────
   Widget _buildLiveAgentUI(bool isDark) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const SizedBox(height: 20),
-
-          // Status text
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
-            child: Text(
-              _liveVoiceActive ? 'I am listening...' : 'Tap to speak',
-              key: ValueKey(_liveVoiceActive),
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-                color: _liveVoiceActive
-                    ? Colors.green
-                    : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _liveVoiceActive
-                ? 'Speak naturally. I will respond.\nSay "stop" to end.'
-                : 'No text needed. Just talk to me.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF94A3B8),
-            ),
-          ),
-          const SizedBox(height: 48),
-
-          // BIG MIC BUTTON
-          GestureDetector(
-            onTap: () {
-              if (_isLoading) return;
-              _startLiveVoice();
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              width: _liveVoiceActive ? 200 : 160,
-              height: _liveVoiceActive ? 200 : 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _liveVoiceActive
-                    ? Colors.green.withValues(alpha: 0.15)
-                    : Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
-                border: Border.all(
-                  color: _liveVoiceActive
-                      ? Colors.green
-                      : Theme.of(context).colorScheme.primary,
-                  width: _liveVoiceActive ? 4 : 2.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: _liveVoiceActive
-                        ? Colors.green.withValues(alpha: 0.3)
-                        : Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
-                    blurRadius: _liveVoiceActive ? 30 : 15,
-                    spreadRadius: _liveVoiceActive ? 8 : 3,
-                  ),
-                ],
-              ),
-              child: _liveVoiceActive
-                  ? const Icon(Icons.mic_rounded, size: 80, color: Colors.green)
-                  : Icon(
-                      Icons.mic_rounded,
-                      size: 80,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-            ),
-          ),
-
-          const SizedBox(height: 40),
-
-          // Wave animation placeholder (pulsing dots)
-          if (_liveVoiceActive)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(5, (i) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: AnimatedContainer(
-                    duration: Duration(milliseconds: 300 + (i * 100)),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: Colors.green.withValues(alpha: 0.4 + (i * 0.12)),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                );
-              }),
-            ),
-
-          const SizedBox(height: 32),
-
-          // Accessibility button
-          TextButton.icon(
-            onPressed: _openAccessibilitySettings,
-            icon: const Icon(Icons.accessible_rounded, size: 18),
-            label: const Text(
-              'Enable Accessibility for screen tasks',
-              style: TextStyle(fontSize: 12),
-            ),
-          ),
-        ],
-      ),
+    return LiveVoicePanel(
+      aiService: _aiService,
+      actionHandler: _actionHandler,
+      onLog: (role, content) {
+        if (!mounted || content.isEmpty) return;
+        setState(() {
+          _messages.add(ChatMessage(role: role, content: content));
+        });
+        _scrollToBottom();
+        unawaited(_saveSession());
+      },
     );
   }
 

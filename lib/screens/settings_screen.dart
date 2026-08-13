@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
+import '../models/persona.dart';
 import '../services/ai_service.dart';
+import '../services/gemini_live_service.dart';
 import '../services/voice_service.dart';
 import '../services/shizuku_service.dart';
 import '../services/screen_automation_service.dart';
@@ -51,6 +54,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   String _voiceGender = 'female';
   String _voiceLanguage = 'en-US';
 
+  // Gemini Live voice settings
+  late TextEditingController _liveModelController;
+  double _liveTemperature = 0.8;
+  String _livePersonaId = 'mahi';
+  bool _liveSubtitles = true;
+
   final Map<String, PermissionStatus> _permissions = {};
 
   @override
@@ -94,6 +103,15 @@ class _SettingsScreenState extends State<SettingsScreen>
     _voiceGender = prefs.getString('voice_gender') ?? 'female';
     _voiceLanguage = prefs.getString('voice_language') ?? 'en-US';
     _geminiVoiceController.addListener(_autoSaveVoice);
+
+    _liveModelController = TextEditingController(
+      text: prefs.getString('gemini_live_model') ??
+          GeminiLiveService.fallbackModels.first,
+    );
+    _liveTemperature = prefs.getDouble('gemini_live_temperature') ?? 0.8;
+    _livePersonaId = prefs.getString('gemini_live_persona') ?? 'mahi';
+    _liveSubtitles = prefs.getBool('gemini_live_subtitles') ?? true;
+    _liveModelController.addListener(_autoSaveLiveVoice);
   }
 
   Future<void> _checkOverlayStatus() async {
@@ -116,13 +134,28 @@ class _SettingsScreenState extends State<SettingsScreen>
     _telegramTokenController.removeListener(_autoSave);
     _maxTokensController.removeListener(_autoSave);
     _geminiVoiceController.removeListener(_autoSaveVoice);
+    _liveModelController.removeListener(_autoSaveLiveVoice);
     _apiKeyController.dispose();
     _baseUrlController.dispose();
     _modelController.dispose();
     _telegramTokenController.dispose();
     _maxTokensController.dispose();
     _geminiVoiceController.dispose();
+    _liveModelController.dispose();
     super.dispose();
+  }
+
+  void _autoSaveLiveVoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'gemini_live_model',
+      _liveModelController.text.trim().isEmpty
+          ? GeminiLiveService.fallbackModels.first
+          : _liveModelController.text.trim(),
+    );
+    await prefs.setDouble('gemini_live_temperature', _liveTemperature);
+    await prefs.setString('gemini_live_persona', _livePersonaId);
+    await prefs.setBool('gemini_live_subtitles', _liveSubtitles);
   }
 
   void _autoSaveVoice() async {
@@ -746,6 +779,118 @@ class _SettingsScreenState extends State<SettingsScreen>
             ],
           ),
 
+          // 4. Live Voice (Gemini Live) Card
+          _buildSettingsCard(
+            icon: Icons.wifi_tethering_rounded,
+            title: 'Live Voice (Gemini Live)',
+            subtitle: 'Realtime voice personas - tasks run via your agent',
+            isDark: isDark,
+            children: [
+              TextField(
+                controller: _liveModelController,
+                decoration: _buildInputDecoration(
+                  labelText: 'Live Model',
+                  hintText: 'gemini-3.1-flash-live-preview',
+                  prefixIcon: const Icon(Icons.memory_rounded, size: 18),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Uses your Gemini API key above. Automatic fallback through '
+                'other live-preview models if this one is unavailable.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Temperature
+              Text(
+                'Creativity: ${_liveTemperature.toStringAsFixed(1)}',
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+              ),
+              Slider(
+                value: _liveTemperature,
+                min: 0.0,
+                max: 2.0,
+                divisions: 20,
+                label: _liveTemperature.toStringAsFixed(1),
+                onChanged: (value) => setState(() => _liveTemperature = value),
+                onChangeEnd: (_) => _autoSaveLiveVoice(),
+              ),
+              const SizedBox(height: 8),
+
+              // Default persona
+              Text(
+                'Default Persona',
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: Persona.all.map((p) {
+                  final selected = p.id == _livePersonaId;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => _livePersonaId = p.id);
+                      _autoSaveLiveVoice();
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        color: selected
+                            ? p.color.withValues(alpha: 0.18)
+                            : (isDark
+                                  ? const Color(0xFF1E293B)
+                                  : const Color(0xFFF1F5F9)),
+                        border: Border.all(
+                          color: selected ? p.color : Colors.transparent,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(p.emoji, style: const TextStyle(fontSize: 13)),
+                          const SizedBox(width: 5),
+                          Text(
+                            p.name,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                              color: selected
+                                  ? p.color
+                                  : (isDark ? Colors.white : const Color(0xFF1E293B)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 6),
+
+              SwitchListTile(
+                title: const Text('Subtitles by default'),
+                subtitle: const Text('Show what the persona says as text'),
+                value: _liveSubtitles,
+                onChanged: (val) {
+                  setState(() => _liveSubtitles = val);
+                  _autoSaveLiveVoice();
+                },
+                contentPadding: EdgeInsets.zero,
+              ),
+            ],
+          ),
+
           // 5. Parameters & Tuning Card
           _buildSettingsCard(
             icon: Icons.tune_outlined,
@@ -885,7 +1030,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ],
                   ),
                   subtitle: const Text(
-                    'Floating AI circle - talk, tap, hold to voice chat. Stays on screen even when app is closed.',
+                    'Always-visible floating AI circle in the background. '
+                    'Tap to open panel, long-press for live voice.',
                   ),
                   value: _floatingIconEnabled,
                   onChanged: (val) async {
@@ -893,17 +1039,44 @@ class _SettingsScreenState extends State<SettingsScreen>
                       bool? isGranted =
                           await FlutterOverlayWindow.isPermissionGranted();
                       if (isGranted != true) {
-                        bool? result =
+                        // Ask for the permission first, then jump straight to
+                        // the system "draw over other apps" settings if needed.
+                        final requested =
                             await FlutterOverlayWindow.requestPermission();
-                        if (result != true) {
+                        if (requested != true) {
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Permission to draw over other apps is required.',
+                            final redirect = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                icon: const Icon(
+                                  Icons.picture_in_picture_alt_rounded,
+                                  color: Color(0xFF7C3AED),
                                 ),
+                                title: const Text('Overlay Permission Needed'),
+                                content: const Text(
+                                  'The floating AI circle needs permission to '
+                                  'draw over other apps. Open the system '
+                                  'settings to allow it?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context, false),
+                                    child: const Text('Not now'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(context, true),
+                                    child: const Text('Open Settings'),
+                                  ),
+                                ],
                               ),
                             );
+                            if (redirect == true) {
+                              try {
+                                const MethodChannel(
+                                  'com.orailnoor.strangeragent/accessibility',
+                                ).invokeMethod('requestOverlayPermission');
+                              } catch (_) {}
+                            }
                           }
                           return;
                         }

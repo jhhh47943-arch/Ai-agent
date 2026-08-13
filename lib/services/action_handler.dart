@@ -185,4 +185,16 @@ class ActionHandler {
   void cancelTask() {
     _currentExecutor?.cancel();
   }
+
+  /// Direct outbound phone call used by the live voice engine's
+  /// `makePhoneCall` tool. Returns a human readable result.
+  Future<String> makeOutboundCall(String phoneNumber) {
+    return _communication.makeCall(phoneNumber: phoneNumber);
+  }
+
+  /// Open a URL / web search used by the live voice engine's
+  /// `executeBrowserAction` tool.
+  Future<String> openUrl(String url) {
+    return _appLauncher.openUrl(url);
+  }
 }

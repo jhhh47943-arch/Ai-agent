@@ -13,6 +13,10 @@ import android.view.WindowManager
 import android.view.View
 import android.widget.Button
 import android.net.Uri
+import android.media.AudioTrack
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioAttributes
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.orailnoor.strangeragent/accessibility"
@@ -42,6 +46,7 @@ class MainActivity : FlutterActivity() {
         )
 
         registerAccessibilityChannel(flutterEngine, this)
+        registerAudioChannel(flutterEngine)
     }
 
     companion object {
@@ -229,6 +234,117 @@ class MainActivity : FlutterActivity() {
                     }
                 }
         }
+
+        fun registerAudioChannel(flutterEngine: FlutterEngine) {
+            MethodChannel(
+                flutterEngine.dartExecutor.binaryMessenger,
+                "com.orailnoor.strangeragent/audio"
+            ).setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startPlayback" -> {
+                        val sampleRate = call.argument<Int>("sampleRate") ?: 24000
+                        val numChannels = call.argument<Int>("numChannels") ?: 1
+                        AudioPlaybackHolder.start(sampleRate, numChannels)
+                        result.success(true)
+                    }
+                    "feedChunk" -> {
+                        val data = call.argument<ByteArray>("data")
+                        if (data != null) AudioPlaybackHolder.feed(data)
+                        result.success(true)
+                    }
+                    "flushPlayback" -> {
+                        AudioPlaybackHolder.flush()
+                        result.success(true)
+                    }
+                    "stopPlayback" -> {
+                        AudioPlaybackHolder.stop()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Minimal PCM16 streaming player backed by a low-latency AudioTrack.
+ * Used by the Gemini Live voice engine to play back 24 kHz model audio.
+ */
+object AudioPlaybackHolder {
+    private var audioTrack: AudioTrack? = null
+
+    @Synchronized
+    fun start(sampleRate: Int, numChannels: Int) {
+        stop()
+        try {
+            val channelConfig = if (numChannels == 2) {
+                AudioFormat.CHANNEL_OUT_STEREO
+            } else {
+                AudioFormat.CHANNEL_OUT_MONO
+            }
+            val minBuf = AudioTrack.getMinBufferSize(
+                sampleRate,
+                channelConfig,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(channelConfig)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minBuf, 16384))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            track.play()
+            audioTrack = track
+        } catch (e: Exception) {
+            android.util.Log.e("StrangerAgentAudio", "Failed to start AudioTrack", e)
+        }
+    }
+
+    @Synchronized
+    fun feed(data: ByteArray) {
+        val track = audioTrack ?: return
+        try {
+            var offset = 0
+            while (offset < data.size) {
+                val written = track.write(data, offset, data.size - offset)
+                if (written < 0) break
+                offset += written
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun flush() {
+        try {
+            audioTrack?.pause()
+            audioTrack?.flush()
+            audioTrack?.play()
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        try {
+            audioTrack?.pause()
+            audioTrack?.flush()
+            audioTrack?.release()
+        } catch (_: Exception) {
+        }
+        audioTrack = null
     }
 }
 
